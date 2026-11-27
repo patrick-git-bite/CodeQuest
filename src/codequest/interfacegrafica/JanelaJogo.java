@@ -94,7 +94,10 @@ public final class JanelaJogo extends JFrame {
     private final JPanel areaCartoes = painel(cartoesCentro);
     private final JButton abaHeroi = new JButton("Salao do Heroi");
     private final JButton abaDesafios = new JButton("Desafios da Academia");
+    private final JButton botaoOuvirTema = new JButton("Ouvir Tema");
+    private final JButton botaoSom = new JButton("Som: ON");
     private final JLabel contadorProgresso = rotulo("Concluidos: 0 / 0", 14);
+    private final transient SomJogo somJogo = new SomJogo();
 
     private final DefaultListModel<Desafio> modeloDesafios = new DefaultListModel<>();
     private final JList<Desafio> listaDesafios = new JList<>(modeloDesafios);
@@ -144,8 +147,26 @@ public final class JanelaJogo extends JFrame {
         cabecalho.add(titulo, BorderLayout.WEST);
         JLabel subtitulo = rotulo("CRONICAS DA ACADEMIA", 14);
         subtitulo.setHorizontalAlignment(SwingConstants.RIGHT);
-        cabecalho.add(subtitulo, BorderLayout.EAST);
-        cabecalho.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, OURO));
+        botaoOuvirTema.setName("ouvirTema");
+        estilizarBotaoSecundario(botaoOuvirTema);
+        botaoOuvirTema.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        botaoOuvirTema.addActionListener(event -> tocarTemaAtual());
+
+        botaoSom.setName("botaoSom");
+        estilizarBotaoSecundario(botaoSom);
+        botaoSom.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        botaoSom.addActionListener(event -> {
+            boolean ligado = somJogo.alternar();
+            botaoSom.setText(ligado ? "Som: ON" : "Som: OFF");
+        });
+        JPanel controlesCabecalho = painel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        controlesCabecalho.add(botaoOuvirTema);
+        controlesCabecalho.add(botaoSom);
+        controlesCabecalho.add(subtitulo);
+        cabecalho.add(controlesCabecalho, BorderLayout.EAST);
+        cabecalho.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, OURO),
+                BorderFactory.createEmptyBorder(0, 0, 6, 0)));
         conteudo.add(cabecalho, BorderLayout.NORTH);
 
         JPanel centro = painel(new BorderLayout(16, 12));
@@ -175,7 +196,12 @@ public final class JanelaJogo extends JFrame {
 
         setContentPane(conteudo);
 
-        aparencia.addActionListener(event -> atualizarImagens());
+        aparencia.addActionListener(event -> {
+            atualizarImagens();
+            if (this.personagem == null && isShowing()) {
+                somJogo.tocarOrdem(arquivos[aparencia.getSelectedIndex()]);
+            }
+        });
         descansar.addActionListener(event -> {
             if (this.personagem != null) {
                 this.personagem.descansar();
@@ -506,10 +532,29 @@ public final class JanelaJogo extends JFrame {
             personagem = new Personagem(nome.getText());
             atualizarPerfil();
             atualizarDesafioSelecionado(true);
+            if (isShowing()) {
+                somJogo.tocarNivelUp();
+            }
             mensagem.setText("Personagem criado! Abra 'Desafios da Academia' no topo para evoluir ate Veterano (Nivel 5).");
         } catch (IllegalArgumentException exception) {
             JOptionPane.showMessageDialog(this, exception.getMessage(), "Nome invalido", JOptionPane.WARNING_MESSAGE);
         }
+    }
+
+    private void tocarTemaAtual() {
+        String prefixo = arquivos[aparencia.getSelectedIndex()];
+        int nivel = personagem == null ? 1 : personagem.getNivel();
+        if (nivel >= 5) {
+            somJogo.tocarVeterano(prefixo);
+        } else {
+            somJogo.tocarOrdem(prefixo);
+        }
+    }
+
+    @Override
+    public void dispose() {
+        somJogo.parar();
+        super.dispose();
     }
 
     private void carregarListaDesafios(int indiceSelecionado) {
@@ -759,9 +804,22 @@ public final class JanelaJogo extends JFrame {
                 if (ascendeuVeterano || concluiuTudo || despertouOrdem) {
                     alternarAba(false);
                 }
+                if (isShowing()) {
+                    String prefixo = arquivos[aparencia.getSelectedIndex()];
+                    if (ascendeuVeterano || concluiuTudo) {
+                        somJogo.tocarVeterano(prefixo);
+                    } else if (despertouOrdem) {
+                        somJogo.tocarOrdem(prefixo);
+                    } else {
+                        somJogo.tocarAcerto(prefixo);
+                    }
+                }
             } else {
                 ultimoIndiceErrado = indiceOpcaoEscolhida;
                 estilizarOpcoesQuiz(desafio);
+                if (isShowing()) {
+                    somJogo.tocarErro();
+                }
                 String textoErro = "RESPOSTA INCORRETA! -" + desafio.getCustoEnergia()
                         + " de energia. A alternativa marcada em vermelho esta errada; tente outra!";
                 definirFeedback(textoErro, ERRO_FUNDO, ERRO_BORDA);

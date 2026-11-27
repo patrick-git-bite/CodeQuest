@@ -45,6 +45,13 @@ public class JanelaJogoTeste {
                 verificar(((JLabel) buscar(janela, "identidade")).getText().equals("Patrick"), "Criacao pela tela");
                 verificar(!buscar(janela, "criar").isShowing(), "Criacao escondida apos iniciar");
                 verificar(((JButton) buscar(janela, "abaDesafios")).isEnabled(), "Desafios liberados apos criar");
+                JButton botaoSom = (JButton) buscar(janela, "botaoSom");
+                verificar("Som: ON".equals(botaoSom.getText()), "Som inicia ligado");
+                botaoSom.doClick();
+                verificar("Som: OFF".equals(botaoSom.getText()), "Alterna som para desligado");
+                botaoSom.doClick();
+                verificar("Som: ON".equals(botaoSom.getText()), "Alterna som para ligado");
+                ((JButton) buscar(janela, "ouvirTema")).doClick();
                 aparencia.setSelectedIndex(3);
                 verificar(!aparencia.isEnabled(), "Classe travada depois da criacao");
                 verificar(((JLabel) buscar(janela, "classe")).getText().equals("Aprendiz de Guerreiro"), "Titulo de aprendiz da classe");

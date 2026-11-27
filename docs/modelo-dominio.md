@@ -13,7 +13,8 @@ Modelo orientado a objetos para aplicacao desktop local em Java 21 + Swing, mant
 - **Excecoes de dominio:**
   - `EnergiaEsgotadaException`: lancada quando o custo da tentativa excede a energia atual do personagem, preservando o saldo anterior.
   - `RespostaInvalidaException`: lancada antes do consumo de energia quando a entrada informada viola o formato esperado pelo desafio.
-- **JanelaJogo (`extends JFrame`):** interface grafica Swing que compoe `Personagem` e `List<Desafio>`, exibindo perfil, avatares evolutivos em tres estagios com narrativa personalizada e painel polimorfico de atividades (`Quiz` e `Leitura`), delegando toda regra de negocio aos objetos de dominio.
+- **JanelaJogo (`extends JFrame`):** interface grafica Swing que compoe `Personagem`, `List<Desafio>` e `SomJogo`, exibindo perfil, avatares evolutivos em tres estagios com narrativa personalizada e painel polimorfico de atividades (`Quiz` e `Leitura`), delegando toda regra de negocio aos objetos de dominio.
+- **SomJogo:** encapsula a API nativa `javax.sound.sampled` (`Clip` e `AudioSystem`) para reproduzir temas sonoros WAV exclusivos de cada Ordem nas evolucoes e revelacoes de splash art, com suporte a silenciamento e fallback seguro em ambientes sem dispositivo de som.
 - **Main:** ponto de entrada da aplicacao desktop na thread de eventos do Swing (`SwingUtilities.invokeLater`).
 
 ## Diagrama de classes UML

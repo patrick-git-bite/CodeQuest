@@ -19,7 +19,7 @@ O estudante escolhe uma das seis ordens de RPG (*Aventureiro*, *Bardo*, *Paladin
 
 ## Conceitos de POO e Tecnologias
 
-- **Java 21 (LTS) + Java Swing / Java 2D:** interface grafica desktop customizada sem frameworks externos.
+- **Java 21 (LTS) + Java Swing / Java 2D / Java Sound (`javax.sound.sampled`):** interface grafica desktop customizada e efeitos sonoros WAV exclusivos por classe sem frameworks externos.
 - **Encapsulamento:** `Personagem` e `Desafio` protegem seus atributos internos sem setters publicos, derivando nivel e arquetipo sob demanda.
 - **Classe Abstrata, Heranca e Polimorfismo:** `Desafio` define o contrato comum e centraliza o algoritmo no Template Method `public final boolean tentar(Personagem, String)`, especializado por `Quiz` e `Leitura`.
 - **Composicao, Enums e Colecoes Imutaveis:** uso de `Trilha`, `Arquetipo` e copias defensivas com `List.copyOf`.
