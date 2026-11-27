@@ -12,7 +12,7 @@ A cada resposta correta, o heroi golpeia fisicamente o chefe na arena pixel-art;
 
 - **Grande Salao da Academia & Criacao de Personagem (`PainelCenaHeroi`):** escolha de nome e ordem de RPG com trilha sonora medieval continua sem interrupcao na selecao.
 - **Arena de Batalha 2D nas Masmorras (`PainelArenaMasmorra`):** cenarios exclusivos para cada masmorra com barra de HP do chefe (*Guardiao Esqueleto*, *Golem Arcano* e *Soberano Abissal*), animacao de investida com *screen shake* no acerto, contra-ataque no erro e chefe derrotado ao vencer a masmorra.
-- **Cutscenes Estilo Anime de Golpe Final (`PainelCutsceneGolpeFinal`):** 18 cenas widescreen `16:9` (`6 classes x 3 chefes`) exibindo o golpe classico exclusivo da Ordem ao derrotar cada chefe, com replay ao clicar na arena concluida.
+- **Cutscenes de Golpe Final (`PainelCutsceneGolpeFinal`):** 18 cenas widescreen `16:9` (`6 classes x 3 chefes`) exibindo o golpe classico exclusivo da Ordem ao derrotar cada chefe, com replay ao clicar na arena concluida.
 - **Descanso Interativo na Fogueira da Floresta (`PainelCutsceneFogueira`):** 6 cenas noturnas `16:9` de acampamento com som real de lenha crepitando e floresta; segure `Espaco` (ou clique 3x em *Aticar a Fogueira*) para aquecer o acampamento e restaurar `100/100` de energia.
 - **Ascensao Suprema no Nivel Maximo & Multiclasse Sucessiva (`1/6` a `6/6`):**
   - **Niveis 1 e 2:** *Aprendiz da Ordem* com locucao introdutoria;
