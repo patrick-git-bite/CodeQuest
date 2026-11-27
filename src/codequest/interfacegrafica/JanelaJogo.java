@@ -47,7 +47,9 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 import codequest.dominio.Desafio;
 import codequest.dominio.EnergiaEsgotadaException;
 import codequest.dominio.Leitura;
+import codequest.dominio.Masmorra;
 import codequest.dominio.Personagem;
+import codequest.dominio.PreRequisitoNaoAtendidoException;
 import codequest.dominio.Quiz;
 import codequest.dominio.RespostaInvalidaException;
 import codequest.dominio.Trilha;
@@ -81,7 +83,7 @@ public final class JanelaJogo extends JFrame {
     private final JLabel tituloEpico = rotulo("", 15);
     private final JLabel fase = rotulo("O inicio de uma lenda", 15);
     private final JTextArea descricaoHeroi = new JTextArea(3, 36);
-    private final JButton botaoContinuarJornada = new JButton("Continuar Desafios ->");
+    private final JButton botaoContinuarJornada = new JButton("Continuar Masmorras ->");
     private final JLabel ordemFixa = rotulo("Aventureiro", 18);
     private final JLabel experiencia = rotulo("Backend: 0 XP | Frontend: 0 XP", 14);
     private final JProgressBar barraXp = new JProgressBar(0, 100);
@@ -93,12 +95,15 @@ public final class JanelaJogo extends JFrame {
     private final CardLayout cartoesCentro = new CardLayout();
     private final JPanel areaCartoes = painel(cartoesCentro);
     private final JButton abaHeroi = new JButton("Salao do Heroi");
-    private final JButton abaDesafios = new JButton("Desafios da Academia");
+    private final JButton abaDesafios = new JButton("Masmorras & Desafios");
     private final JButton botaoOuvirTema = new JButton("Ouvir Tema");
     private final JButton botaoSom = new JButton("Som: ON");
     private final JLabel contadorProgresso = rotulo("Concluidos: 0 / 0", 14);
     private final transient SomJogo somJogo = new SomJogo();
 
+    private final JPanel barraMasmorras = painel(new GridLayout(1, 0, 8, 0));
+    private final transient List<JButton> botoesMasmorra = new ArrayList<>();
+    private final JLabel rotuloListaDesafios = rotulo("DESAFIOS", 12);
     private final DefaultListModel<Desafio> modeloDesafios = new DefaultListModel<>();
     private final JList<Desafio> listaDesafios = new JList<>(modeloDesafios);
     private final JLabel badgeTipoTrilha = rotulo("", 12);
@@ -116,26 +121,36 @@ public final class JanelaJogo extends JFrame {
     private final JButton proximo = new JButton("Proximo ->");
 
     private transient Personagem personagem;
-    private final transient List<Desafio> desafios;
+    private final transient List<Masmorra> masmorras;
+    private int indiceMasmorraAtual;
     private boolean abaDesafiosAtiva;
     private boolean atualizandoLista;
     private int ultimoIndiceErrado = -1;
 
     public JanelaJogo() {
-        this(null, criarCatalogoDesafios());
+        this(criarMasmorrasPadrao(), null);
     }
 
     public JanelaJogo(Personagem personagem) {
-        this(personagem, criarCatalogoDesafios());
+        this(criarMasmorrasPadrao(), personagem);
     }
 
     public JanelaJogo(Personagem personagem, List<Desafio> desafios) {
+        this(embrulharEmMasmorraUnica(desafios), personagem);
+    }
+
+    public static JanelaJogo comMasmorras(Personagem personagem, List<Masmorra> masmorras) {
+        return new JanelaJogo(masmorras, personagem);
+    }
+
+    private JanelaJogo(List<Masmorra> masmorras, Personagem personagem) {
         super("CodeQuest | Jornada do personagem");
         this.personagem = personagem;
-        this.desafios = desafios == null ? List.of() : List.copyOf(desafios);
+        this.masmorras = masmorras == null ? List.of() : List.copyOf(masmorras);
+        this.indiceMasmorraAtual = 0;
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(860, 720));
-        setSize(1140, 810);
+        setMinimumSize(new Dimension(940, 740));
+        setSize(1160, 830);
         setLocationRelativeTo(null);
 
         JPanel conteudo = painel(new BorderLayout(16, 12));
@@ -199,22 +214,31 @@ public final class JanelaJogo extends JFrame {
         aparencia.addActionListener(event -> {
             atualizarImagens();
             if (this.personagem == null && isShowing()) {
-                somJogo.tocarOrdem(arquivos[aparencia.getSelectedIndex()]);
+                somJogo.tocarPrevia(arquivos[aparencia.getSelectedIndex()]);
             }
         });
         descansar.addActionListener(event -> {
             if (this.personagem != null) {
                 this.personagem.descansar();
                 atualizarPerfil();
-                definirFeedback("Energia restaurada em 100/100! Continue seus desafios.", VERDE_FUNDO, VERDE_BORDA);
+                atualizarBotoesMasmorra();
+                definirFeedback("Energia restaurada em 100/100! Continue explorando as masmorras.", VERDE_FUNDO, VERDE_BORDA);
                 mensagem.setText("Energia recuperada. Sua jornada continua!");
             }
         });
 
-        carregarListaDesafios(0);
+        construirBotoesMasmorra();
+        carregarListaDesafiosMasmorraAtual(0);
         atualizarAbas();
         atualizarPerfil();
         atualizarImagens();
+    }
+
+    private static List<Masmorra> embrulharEmMasmorraUnica(List<Desafio> desafios) {
+        if (desafios == null || desafios.isEmpty()) {
+            return List.of();
+        }
+        return List.of(new Masmorra("Masmorra de Treinamento", "Normal", 1, 0, desafios));
     }
 
     private JPanel criarAreaPrincipal() {
@@ -321,6 +345,7 @@ public final class JanelaJogo extends JFrame {
         this.abaDesafiosAtiva = mostrarDesafios;
         atualizarAbas();
         if (mostrarDesafios) {
+            atualizarBotoesMasmorra();
             atualizarDesafioSelecionado(true);
             cartoesCentro.show(areaCartoes, "desafios");
         } else {
@@ -337,13 +362,22 @@ public final class JanelaJogo extends JFrame {
     }
 
     private JPanel criarPainelDesafios() {
+        JPanel raizDesafios = painel(new BorderLayout(0, 10));
+
+        JPanel secaoMasmorras = painel(new BorderLayout(0, 4));
+        JLabel rotuloMasmorras = rotulo("MASMORRAS DA ACADEMIA (SELECIONE PARA EXPLORAR)", 12);
+        rotuloMasmorras.setForeground(OURO);
+        secaoMasmorras.add(rotuloMasmorras, BorderLayout.NORTH);
+        barraMasmorras.setName("barraMasmorras");
+        secaoMasmorras.add(barraMasmorras, BorderLayout.CENTER);
+        raizDesafios.add(secaoMasmorras, BorderLayout.NORTH);
+
         JPanel container = painel(new BorderLayout(12, 0));
 
         JPanel colunaLista = painel(new BorderLayout(0, 6));
-        colunaLista.setPreferredSize(new Dimension(225, 380));
-        JLabel rotuloLista = rotulo("DESAFIOS (" + desafios.size() + " ATIVIDADES)", 12);
-        rotuloLista.setForeground(OURO);
-        colunaLista.add(rotuloLista, BorderLayout.NORTH);
+        colunaLista.setPreferredSize(new Dimension(225, 360));
+        rotuloListaDesafios.setForeground(OURO);
+        colunaLista.add(rotuloListaDesafios, BorderLayout.NORTH);
 
         listaDesafios.setName("listaDesafios");
         listaDesafios.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -457,7 +491,105 @@ public final class JanelaJogo extends JFrame {
 
         cartao.add(rodapeAtividade, BorderLayout.SOUTH);
         container.add(cartao, BorderLayout.CENTER);
-        return container;
+        raizDesafios.add(container, BorderLayout.CENTER);
+        return raizDesafios;
+    }
+
+    private void construirBotoesMasmorra() {
+        barraMasmorras.removeAll();
+        botoesMasmorra.clear();
+        for (int i = 0; i < masmorras.size(); i++) {
+            final int indice = i;
+            JButton botao = new JButton();
+            botao.setName("masmorra" + (i + 1));
+            botao.setFocusPainted(false);
+            botao.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            botao.addActionListener(event -> tentarSelecionarMasmorra(indice, true));
+            botoesMasmorra.add(botao);
+            barraMasmorras.add(botao);
+        }
+        barraMasmorras.getParent().setVisible(!masmorras.isEmpty());
+        atualizarBotoesMasmorra();
+    }
+
+    private void atualizarBotoesMasmorra() {
+        for (int i = 0; i < botoesMasmorra.size(); i++) {
+            Masmorra masmorra = masmorras.get(i);
+            JButton botao = botoesMasmorra.get(i);
+            boolean selecionada = i == indiceMasmorraAtual;
+            boolean concluida = masmorra.isConcluida();
+            boolean liberada = personagem != null && masmorra.permissaoEntrada(personagem);
+            int feitos = masmorra.getQtdDesafiosConcluidos();
+            int total = masmorra.getDesafios().size();
+
+            String prefixo = concluida
+                    ? "[OK] "
+                    : (personagem != null && !liberada ? "[Niv." + masmorra.getNivelMinimo() + "] " : "");
+            botao.setText(prefixo + masmorra.getNome() + " (" + feitos + "/" + total + ")");
+            botao.setToolTipText("Dificuldade: " + masmorra.getDificuldade()
+                    + " | Nivel min.: " + masmorra.getNivelMinimo()
+                    + " | Energia min.: " + masmorra.getEnergiaMinima());
+            botao.setFont(new Font(Font.SERIF, Font.BOLD, 13));
+
+            if (selecionada) {
+                botao.setBackground(BOTAO_ATIVO);
+                botao.setForeground(concluida ? VERDE_BORDA : OURO);
+                botao.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(concluida ? VERDE_BORDA : OURO, 2),
+                        BorderFactory.createEmptyBorder(7, 8, 7, 8)));
+            } else if (concluida) {
+                botao.setBackground(VERDE_FUNDO);
+                botao.setForeground(VERDE_BORDA);
+                botao.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(VERDE_BORDA, 1),
+                        BorderFactory.createEmptyBorder(8, 9, 8, 9)));
+            } else if (personagem != null && !liberada) {
+                botao.setBackground(PAINEL_INTERNO);
+                botao.setForeground(new Color(145, 135, 118));
+                botao.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(75, 68, 56), 1),
+                        BorderFactory.createEmptyBorder(8, 9, 8, 9)));
+            } else {
+                botao.setBackground(PAINEL);
+                botao.setForeground(TEXTO);
+                botao.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(110, 92, 56), 1),
+                        BorderFactory.createEmptyBorder(8, 9, 8, 9)));
+            }
+        }
+    }
+
+    private boolean tentarSelecionarMasmorra(int indice, boolean tocarSomPorta) {
+        if (indice < 0 || indice >= masmorras.size()) {
+            return false;
+        }
+        Masmorra alvo = masmorras.get(indice);
+        if (personagem != null) {
+            try {
+                alvo.validarEntrada(personagem);
+            } catch (PreRequisitoNaoAtendidoException exception) {
+                if (isShowing()) {
+                    somJogo.tocarMasmorraBloqueada();
+                }
+                definirFeedback(exception.getMessage(), ERRO_FUNDO, ERRO_BORDA);
+                mensagem.setText(exception.getMessage());
+                return false;
+            }
+        }
+        boolean mudou = this.indiceMasmorraAtual != indice;
+        this.indiceMasmorraAtual = indice;
+        this.ultimoIndiceErrado = -1;
+        carregarListaDesafiosMasmorraAtual(0);
+        atualizarBotoesMasmorra();
+        if (mudou && tocarSomPorta && isShowing()) {
+            somJogo.tocarEntrarMasmorra();
+        }
+        definirFeedback(
+                "Explorando " + alvo.getNome() + " (Dificuldade: " + alvo.getDificuldade()
+                        + " | Nivel min.: " + alvo.getNivelMinimo() + ").",
+                PAINEL_INTERNO,
+                OURO);
+        return true;
     }
 
     private Component renderizarItemDesafio(
@@ -531,11 +663,12 @@ public final class JanelaJogo extends JFrame {
         try {
             personagem = new Personagem(nome.getText());
             atualizarPerfil();
+            atualizarBotoesMasmorra();
             atualizarDesafioSelecionado(true);
             if (isShowing()) {
-                somJogo.tocarNivelUp();
+                somJogo.tocarInicio(arquivos[aparencia.getSelectedIndex()]);
             }
-            mensagem.setText("Personagem criado! Abra 'Desafios da Academia' no topo para evoluir ate Veterano (Nivel 5).");
+            mensagem.setText("Personagem criado! Abra 'Masmorras & Desafios' no topo para iniciar sua jornada.");
         } catch (IllegalArgumentException exception) {
             JOptionPane.showMessageDialog(this, exception.getMessage(), "Nome invalido", JOptionPane.WARNING_MESSAGE);
         }
@@ -543,11 +676,17 @@ public final class JanelaJogo extends JFrame {
 
     private void tocarTemaAtual() {
         String prefixo = arquivos[aparencia.getSelectedIndex()];
-        int nivel = personagem == null ? 1 : personagem.getNivel();
+        if (personagem == null) {
+            somJogo.tocarPrevia(prefixo);
+            return;
+        }
+        int nivel = personagem.getNivel();
         if (nivel >= 5) {
             somJogo.tocarVeterano(prefixo);
-        } else {
+        } else if (nivel >= 3) {
             somJogo.tocarOrdem(prefixo);
+        } else {
+            somJogo.tocarInicio(prefixo);
         }
     }
 
@@ -557,14 +696,28 @@ public final class JanelaJogo extends JFrame {
         super.dispose();
     }
 
-    private void carregarListaDesafios(int indiceSelecionado) {
+    private List<Desafio> desafiosDaMasmorraAtual() {
+        if (masmorras.isEmpty() || indiceMasmorraAtual < 0 || indiceMasmorraAtual >= masmorras.size()) {
+            return List.of();
+        }
+        return masmorras.get(indiceMasmorraAtual).getDesafios();
+    }
+
+    private void carregarListaDesafiosMasmorraAtual(int indiceSelecionado) {
+        List<Desafio> atuais = desafiosDaMasmorraAtual();
         atualizandoLista = true;
         try {
             modeloDesafios.clear();
-            for (Desafio desafio : desafios) {
+            for (Desafio desafio : atuais) {
                 modeloDesafios.addElement(desafio);
             }
-            if (!desafios.isEmpty() && indiceSelecionado >= 0 && indiceSelecionado < desafios.size()) {
+            if (!masmorras.isEmpty()) {
+                Masmorra atual = masmorras.get(indiceMasmorraAtual);
+                rotuloListaDesafios.setText(atual.getNome().toUpperCase() + " (" + atual.getDificuldade() + ")");
+            } else {
+                rotuloListaDesafios.setText("DESAFIOS (0)");
+            }
+            if (!atuais.isEmpty() && indiceSelecionado >= 0 && indiceSelecionado < atuais.size()) {
                 listaDesafios.setSelectedIndex(indiceSelecionado);
             }
         } finally {
@@ -574,27 +727,54 @@ public final class JanelaJogo extends JFrame {
         atualizarDesafioSelecionado(true);
     }
 
-    private long contarConcluidos() {
-        return desafios.stream().filter(Desafio::isConcluido).count();
+    private int totalDesafiosGlobal() {
+        return masmorras.stream().mapToInt(m -> m.getDesafios().size()).sum();
+    }
+
+    private int contarConcluidosGlobal() {
+        return masmorras.stream().mapToInt(Masmorra::getQtdDesafiosConcluidos).sum();
+    }
+
+    private long contarMasmorrasConcluidas() {
+        return masmorras.stream().filter(Masmorra::isConcluida).count();
     }
 
     private void atualizarContadorProgresso() {
-        long concluidos = contarConcluidos();
-        contadorProgresso.setText("Concluidos: " + concluidos + " / " + desafios.size());
-        proximo.setEnabled(personagem != null && concluidos < desafios.size());
+        int concluidos = contarConcluidosGlobal();
+        int total = totalDesafiosGlobal();
+        if (masmorras.size() > 1) {
+            contadorProgresso.setText("Masmorras: " + contarMasmorrasConcluidas() + "/" + masmorras.size()
+                    + "  |  Desafios: " + concluidos + "/" + total);
+        } else {
+            contadorProgresso.setText("Concluidos: " + concluidos + " / " + total);
+        }
+        proximo.setEnabled(personagem != null && concluidos < total);
     }
 
     private void selecionarProximoPendente() {
-        if (desafios.isEmpty()) {
-            return;
-        }
+        List<Desafio> atuais = desafiosDaMasmorraAtual();
         int atual = Math.max(0, listaDesafios.getSelectedIndex());
-        for (int deslocamento = 1; deslocamento <= desafios.size(); deslocamento++) {
-            int candidato = (atual + deslocamento) % desafios.size();
-            if (!desafios.get(candidato).isConcluido()) {
+        for (int deslocamento = 1; deslocamento <= atuais.size(); deslocamento++) {
+            int candidato = (atual + deslocamento) % atuais.size();
+            if (!atuais.get(candidato).isConcluido()) {
                 listaDesafios.setSelectedIndex(candidato);
                 listaDesafios.ensureIndexIsVisible(candidato);
                 return;
+            }
+        }
+        // Se a masmorra atual terminou, tenta avancar para a proxima masmorra desbloqueada com desafios pendentes
+        for (int m = 0; m < masmorras.size(); m++) {
+            Masmorra candidata = masmorras.get(m);
+            if (!candidata.isConcluida() && (personagem == null || candidata.permissaoEntrada(personagem))) {
+                if (tentarSelecionarMasmorra(m, false)) {
+                    List<Desafio> novos = desafiosDaMasmorraAtual();
+                    for (int j = 0; j < novos.size(); j++) {
+                        if (!novos.get(j).isConcluido()) {
+                            listaDesafios.setSelectedIndex(j);
+                            return;
+                        }
+                    }
+                }
             }
         }
     }
@@ -678,7 +858,7 @@ public final class JanelaJogo extends JFrame {
                     BorderFactory.createEmptyBorder(12, 14, 12, 14)));
             JLabel instrucao = rotulo(
                     desafio.isConcluido()
-                            ? "Leitura concluida! Clique em 'Proximo ->' para ir ao proximo desafio."
+                            ? "Leitura concluida! Clique em 'Proximo ->' para avancar na masmorra."
                             : "Leia o pergaminho acima e clique em 'Concluir Leitura' para receber +"
                                     + desafio.getRecompensaXp() + " XP.",
                     15);
@@ -782,6 +962,7 @@ public final class JanelaJogo extends JFrame {
             boolean acertou = desafio.tentar(personagem, resposta);
             atualizarPerfil();
             atualizarContadorProgresso();
+            atualizarBotoesMasmorra();
             listaDesafios.repaint();
 
             if (acertou) {
@@ -793,11 +974,14 @@ public final class JanelaJogo extends JFrame {
                 int novoNivel = personagem.getNivel();
                 boolean despertouOrdem = nivelAnterior < 3 && novoNivel >= 3;
                 boolean ascendeuVeterano = nivelAnterior < 5 && novoNivel >= 5;
-                boolean concluiuTudo = !desafios.isEmpty() && contarConcluidos() == desafios.size();
+                int totalGlobal = totalDesafiosGlobal();
+                boolean concluiuTudo = totalGlobal > 0 && contarConcluidosGlobal() == totalGlobal;
+                boolean masmorraVencida = !masmorras.isEmpty() && masmorras.get(indiceMasmorraAtual).isConcluida();
 
                 String evolucao = novoNivel > nivelAnterior ? " SUBIU PARA O NIVEL " + novoNivel + "!" : "";
+                String avisoMasmorra = masmorraVencida ? " Masmorra concluida!" : "";
                 String textoSucesso = "CORRETO! +" + desafio.getRecompensaXp()
-                        + " XP em " + nomeTrilha(desafio.getTrilha()) + "!" + evolucao;
+                        + " XP em " + nomeTrilha(desafio.getTrilha()) + "!" + evolucao + avisoMasmorra;
                 definirFeedback(textoSucesso, VERDE_FUNDO, VERDE_BORDA);
                 mensagem.setText(textoSucesso);
 
@@ -855,7 +1039,7 @@ public final class JanelaJogo extends JFrame {
         aparencia.setEnabled(personagem == null);
         aparencia.setVisible(personagem == null);
         ordemFixa.setVisible(personagem != null);
-        abaDesafios.setEnabled(personagem != null && !desafios.isEmpty());
+        abaDesafios.setEnabled(personagem != null && totalDesafiosGlobal() > 0);
         descansar.setEnabled(personagem != null && personagem.getEnergia() < 100);
         atualizarContadorProgresso();
         if (personagem == null) {
@@ -892,8 +1076,10 @@ public final class JanelaJogo extends JFrame {
         int nivel = personagem == null ? 1 : personagem.getNivel();
         boolean iniciante = nivel < 3;
         boolean veterano = nivel >= 5;
-        boolean concluiuTudo = personagem != null && !desafios.isEmpty() && contarConcluidos() == desafios.size();
-        boolean restamDesafios = personagem != null && contarConcluidos() < desafios.size();
+        int totalGlobal = totalDesafiosGlobal();
+        int concluidosGlobal = contarConcluidosGlobal();
+        boolean concluiuTudo = personagem != null && totalGlobal > 0 && concluidosGlobal == totalGlobal;
+        boolean restamDesafios = personagem != null && concluidosGlobal < totalGlobal;
 
         String retrato = iniciante ? "aprendiz" : arquivo;
         avatar.setIcon(carregarImagem(retrato + ".png", 96));
@@ -917,16 +1103,16 @@ public final class JanelaJogo extends JFrame {
         String nomeArquetipo = personagem.getArquetipo().getNome();
 
         if (concluiuTudo) {
-            bannerAscensao.setText("JORNADA COMPLETA (" + desafios.size() + "/" + desafios.size()
-                    + ")  •  LENDA SUPREMA DA ACADEMIA");
+            bannerAscensao.setText("JORNADA COMPLETA (" + concluidosGlobal + "/" + totalGlobal
+                    + ")  •  TODAS AS MASMORRAS CONQUISTADAS");
             bannerAscensao.setBackground(VERDE_FUNDO);
             bannerAscensao.setVisible(true);
         } else if (veterano) {
-            bannerAscensao.setText("ASCENSAO VETERANA ALCANÇADA  •  FORMA SUPREMA DESBLOQUEADA");
+            bannerAscensao.setText("ASCENSAO VETERANA ALCANÇADA  •  CIDADELA FULLSTACK DESBLOQUEADA");
             bannerAscensao.setBackground(BOTAO_ATIVO);
             bannerAscensao.setVisible(true);
         } else if (!iniciante) {
-            bannerAscensao.setText("ORDEM DESPERTADA (NIVEL " + nivel + ")  •  RUMO AO VETERANO NO NIVEL 5");
+            bannerAscensao.setText("ORDEM DESPERTADA (NIVEL " + nivel + ")  •  2a MASMORRA DESBLOQUEADA");
             bannerAscensao.setBackground(AVISO_FUNDO);
             bannerAscensao.setVisible(true);
         } else {
@@ -936,7 +1122,7 @@ public final class JanelaJogo extends JFrame {
         if (veterano) {
             tituloEpico.setText(nomeHeroi + ", " + tituloVeterano(indiceOrdem) + "  •  " + nomeArquetipo);
             String sufixoFinal = concluiuTudo
-                    ? " Conquistou todos os desafios da Academia e gravou seu nome na eternidade do CodeQuest!"
+                    ? " Conquistou todas as masmorras da Academia e gravou seu nome na eternidade do CodeQuest!"
                     : "";
             descricaoHeroi.setText(historiaVeterana(indiceOrdem, nomeHeroi, nomeArquetipo) + sufixoFinal);
         } else if (!iniciante) {
@@ -945,7 +1131,7 @@ public final class JanelaJogo extends JFrame {
         } else {
             tituloEpico.setText(nomeHeroi + "  •  " + nomeArquetipo + " (Nivel " + nivel + ")");
             descricaoHeroi.setText(nomeHeroi + " deu os primeiros passos como Aprendiz de " + escolhida
-                    + ". Alcance o Nivel 3 (200 XP) para vestir os trajes da sua Ordem e o Nivel 5 (400 XP) para despertar sua cena lendaria de Veterano!");
+                    + ". Venca a Cripta dos Iniciados (200 XP) para despertar sua Ordem no Nivel 3 e alcance o Nivel 5 (400 XP) para a forma Veterana!");
         }
 
         botaoContinuarJornada.setVisible(restamDesafios && !iniciante);
@@ -976,17 +1162,17 @@ public final class JanelaJogo extends JFrame {
     private static String historiaIntermediaria(int indiceOrdem, String nomeHeroi, String arquetipo) {
         return switch (indiceOrdem) {
             case 1 -> nomeHeroi + " deixou o manto de aprendiz e assumiu seu alaude encantado de Bardo! Evoluindo como "
-                    + arquetipo + ", cada desafio vencido aproxima sua cancao da forma Veterana no Nivel 5.";
+                    + arquetipo + ", a Torre das Duas Trilhas aguarda sua cancao rumo ao Nivel 5.";
             case 2 -> nomeHeroi + " recebeu a armadura consagrada dos Paladinos! Guiado pelos estudos de "
-                    + arquetipo + ", marcha firme rumo a consagracao Veterana no Nivel 5.";
+                    + arquetipo + ", marcha para a Torre das Duas Trilhas rumo ao Nivel 5.";
             case 3 -> nomeHeroi + " empunhou o aco oficial dos Guerreiros da Academia! Fortalecido como "
-                    + arquetipo + ", prepara-se para despertar sua Lamina Runica no Nivel 5.";
+                    + arquetipo + ", avanca para a Torre das Duas Trilhas rumo ao Nivel 5.";
             case 4 -> nomeHeroi + " selou os primeiros tomos secretos dos Bruxos! Dominando a trilha de "
-                    + arquetipo + ", reune poder para sua ascensao abissal no Nivel 5.";
+                    + arquetipo + ", adentra a Torre das Duas Trilhas rumo ao Nivel 5.";
             case 5 -> nomeHeroi + " despertou as chamas azuis da Ordem dos Feiticeiros! Como "
-                    + arquetipo + ", acumula energia mistica para atingir a forma suprema no Nivel 5.";
+                    + arquetipo + ", parte para a Torre das Duas Trilhas rumo ao Nivel 5.";
             default -> nomeHeroi + " provou seu valor e conquistou o traje oficial de Aventureiro! Atuando como "
-                    + arquetipo + ", segue rumo ao titulo de Veterano no Nivel 5.";
+                    + arquetipo + ", segue para a Torre das Duas Trilhas rumo ao Nivel 5.";
         };
     }
 
@@ -1035,83 +1221,104 @@ public final class JanelaJogo extends JFrame {
         return trilha == Trilha.BACKEND ? "Backend" : "Frontend";
     }
 
-    // Catalogo fixo da Academia com 10 desafios (600 XP totais)
-    private static List<Desafio> criarCatalogoDesafios() {
-        return List.of(
-                new Leitura(
-                        "Encapsulamento em POO",
-                        Trilha.BACKEND,
-                        50,
-                        15,
-                        "Em POO, o encapsulamento oculta os atributos internos da classe (private) e permite alteracoes somente por metodos que validam as regras de negocio, impedindo estados invalidos."),
-                new Quiz(
-                        "Heranca em Java",
-                        Trilha.BACKEND,
-                        50,
-                        20,
-                        "Qual palavra-chave da linguagem Java indica que uma subclasse herda atributos e metodos de uma superclasse?",
-                        List.of("implements", "extends", "super", "abstract"),
-                        1),
-                new Leitura(
-                        "Semantica no HTML5",
-                        Trilha.FRONTEND,
-                        50,
-                        15,
-                        "Tags semanticas como <header>, <nav>, <main>, <article> e <footer> comunicam o significado estrutural de cada bloco da pagina para navegadores e leitores de tela."),
-                new Quiz(
-                        "Alinhamento Flexbox",
-                        Trilha.FRONTEND,
-                        50,
-                        20,
-                        "No CSS, qual declaracao transforma um container em um contexto flexivel para alinhar itens em linha ou coluna?",
-                        List.of("position: relative", "display: flex", "float: inline-start", "box-sizing: border-box"),
-                        1),
-                new Quiz(
-                        "Polimorfismo e @Override",
-                        Trilha.BACKEND,
-                        75,
-                        25,
-                        "Qual anotacao em Java verifica em tempo de compilacao que um metodo esta sobrescrevendo corretamente um metodo da superclasse?",
-                        List.of("@Overload", "@Override", "@Polimorphic", "@Final"),
-                        1),
-                new Quiz(
-                        "Especificidade no CSS",
-                        Trilha.FRONTEND,
-                        75,
-                        25,
-                        "Entre os seletores CSS abaixo, qual possui a MAIOR especificidade ao estilizar um elemento?",
-                        List.of("Seletor de tag (div)", "Seletor de classe (.cartao)", "Seletor de ID (#perfil)", "Seletor universal (*)"),
-                        2),
-                new Leitura(
-                        "Tratamento de Excecoes",
-                        Trilha.BACKEND,
-                        50,
-                        15,
-                        "Excecoes separam o fluxo normal do tratamento de falhas (try-catch). Excecoes de dominio como EnergiaEsgotadaException tornam os erros expressivos e preservam o estado do objeto."),
-                new Quiz(
-                        "Eventos no JavaScript",
-                        Trilha.FRONTEND,
-                        75,
-                        25,
-                        "Qual metodo padrao do JavaScript registra uma funcao para reagir ao clique de um botao sem sobrescrever outros ouvintes?",
-                        List.of("elemento.onClickNow()", "elemento.addEventListener('click', fn)", "document.listenClick(fn)", "window.trigger('click')"),
-                        1),
-                new Quiz(
-                        "Colecoes Imutaveis Java",
-                        Trilha.BACKEND,
-                        75,
-                        25,
-                        "Qual chamada cria uma copia imutavel de uma lista em Java moderno, lancando excecao caso alguem tente adicionar ou remover itens?",
-                        List.of("new ArrayList<>(lista)", "List.copyOf(lista)", "Arrays.sort(lista)", "lista.clone()"),
-                        1),
-                new Quiz(
-                        "Media Queries CSS",
-                        Trilha.FRONTEND,
-                        50,
-                        20,
-                        "Qual recurso do CSS permite aplicar estilos diferentes conforme a largura da tela do dispositivo (mobile, tablet ou desktop)?",
-                        List.of("@media (max-width: 768px)", "@keyframes resize", "@import screen", "display: responsive"),
-                        0));
+    // Catalogo oficial com 3 Masmorras (10 desafios = 600 XP totais: 300 Backend + 300 Frontend)
+    private static List<Masmorra> criarMasmorrasPadrao() {
+        Masmorra criptaIniciados = new Masmorra(
+                "Cripta dos Iniciados",
+                "Facil",
+                1,
+                15,
+                List.of(
+                        new Leitura(
+                                "Encapsulamento em POO",
+                                Trilha.BACKEND,
+                                50,
+                                15,
+                                "Em POO, o encapsulamento oculta os atributos internos da classe (private) e permite alteracoes somente por metodos que validam as regras de negocio, impedindo estados invalidos."),
+                        new Quiz(
+                                "Heranca em Java",
+                                Trilha.BACKEND,
+                                50,
+                                20,
+                                "Qual palavra-chave da linguagem Java indica que uma subclasse herda atributos e metodos de uma superclasse?",
+                                List.of("implements", "extends", "super", "abstract"),
+                                1),
+                        new Leitura(
+                                "Semantica no HTML5",
+                                Trilha.FRONTEND,
+                                50,
+                                15,
+                                "Tags semanticas como <header>, <nav>, <main>, <article> e <footer> comunicam o significado estrutural de cada bloco da pagina para navegadores e leitores de tela."),
+                        new Quiz(
+                                "Alinhamento Flexbox",
+                                Trilha.FRONTEND,
+                                50,
+                                20,
+                                "No CSS, qual declaracao transforma um container em um contexto flexivel para alinhar itens em linha ou coluna?",
+                                List.of("position: relative", "display: flex", "float: inline-start", "box-sizing: border-box"),
+                                1)));
+
+        Masmorra torreTrilhas = new Masmorra(
+                "Torre das Trilhas",
+                "Media",
+                3,
+                20,
+                List.of(
+                        new Quiz(
+                                "Polimorfismo e @Override",
+                                Trilha.BACKEND,
+                                75,
+                                25,
+                                "Qual anotacao em Java verifica em tempo de compilacao que um metodo esta sobrescrevendo corretamente um metodo da superclasse?",
+                                List.of("@Overload", "@Override", "@Polimorphic", "@Final"),
+                                1),
+                        new Quiz(
+                                "Especificidade no CSS",
+                                Trilha.FRONTEND,
+                                75,
+                                25,
+                                "Entre os seletores CSS abaixo, qual possui a MAIOR especificidade ao estilizar um elemento?",
+                                List.of("Seletor de tag (div)", "Seletor de classe (.cartao)", "Seletor de ID (#perfil)", "Seletor universal (*)"),
+                                2),
+                        new Leitura(
+                                "Tratamento de Excecoes",
+                                Trilha.BACKEND,
+                                50,
+                                15,
+                                "Excecoes separam o fluxo normal do tratamento de falhas (try-catch). Excecoes de dominio como EnergiaEsgotadaException tornam os erros expressivos e preservam o estado do objeto.")));
+
+        Masmorra cidadelaFullstack = new Masmorra(
+                "Cidadela Fullstack",
+                "Dificil",
+                5,
+                25,
+                List.of(
+                        new Quiz(
+                                "Eventos no JavaScript",
+                                Trilha.FRONTEND,
+                                75,
+                                25,
+                                "Qual metodo padrao do JavaScript registra uma funcao para reagir ao clique de um botao sem sobrescrever outros ouvintes?",
+                                List.of("elemento.onClickNow()", "elemento.addEventListener('click', fn)", "document.listenClick(fn)", "window.trigger('click')"),
+                                1),
+                        new Quiz(
+                                "Colecoes Imutaveis Java",
+                                Trilha.BACKEND,
+                                75,
+                                25,
+                                "Qual chamada cria uma copia imutavel de uma lista em Java moderno, lancando excecao caso alguem tente adicionar ou remover itens?",
+                                List.of("new ArrayList<>(lista)", "List.copyOf(lista)", "Arrays.sort(lista)", "lista.clone()"),
+                                1),
+                        new Quiz(
+                                "Media Queries CSS",
+                                Trilha.FRONTEND,
+                                50,
+                                20,
+                                "Qual recurso do CSS permite aplicar estilos diferentes conforme a largura da tela do dispositivo (mobile, tablet ou desktop)?",
+                                List.of("@media (max-width: 768px)", "@keyframes resize", "@import screen", "display: responsive"),
+                                0)));
+
+        return List.of(criptaIniciados, torreTrilhas, cidadelaFullstack);
     }
 
     private static JLabel rotulo(String texto, int tamanho) {

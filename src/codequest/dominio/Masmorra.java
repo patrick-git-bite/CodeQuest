@@ -10,6 +10,10 @@ public class Masmorra {
     private final int energiaMinima;
     private final List<Desafio> desafios;
 
+    public Masmorra(String nome, String dificuldade, int nivelMinimo, int energiaMinima) {
+        this(nome, dificuldade, nivelMinimo, energiaMinima, List.of());
+    }
+
     public Masmorra(String nome, String dificuldade, int nivelMinimo, int energiaMinima, List<Desafio> desafios) {
         if (nome == null || nome.isBlank()) {
             throw new IllegalArgumentException("O nome da masmorra é obrigatório");
@@ -27,11 +31,18 @@ public class Masmorra {
             throw new IllegalArgumentException("A energia deve estar entre 0 e 100");
         }
 
-        this.nome = nome;
-        this.dificuldade = dificuldade;
+        if (desafios == null) {
+            throw new IllegalArgumentException("A lista de desafios não pode ser nula");
+        }
+
+        this.nome = nome.trim();
+        this.dificuldade = dificuldade.trim();
         this.nivelMinimo = nivelMinimo;
         this.energiaMinima = energiaMinima;
         this.desafios = new ArrayList<>();
+        for (Desafio desafio : desafios) {
+            validarEInserir(desafio);
+        }
     }
 
     public String getNome() {
@@ -55,23 +66,45 @@ public class Masmorra {
     }
 
     public void adicionarDesafio(Desafio desafio) {
+        validarEInserir(desafio);
+    }
+
+    private void validarEInserir(Desafio desafio) {
         if (desafio == null) {
-            throw new IllegalArgumentException("o desafio é obrigatório");
+            throw new IllegalArgumentException("O desafio é obrigatório");
         }
 
         if (desafios.contains(desafio)) {
-            throw new IllegalArgumentException("o desafio ja foi adicionado");
+            throw new IllegalArgumentException("O desafio já foi adicionado");
         }
 
         desafios.add(desafio);
     }
 
     public boolean permissaoEntrada(Personagem personagem) {
-        if(personagem == null) {
-            throw new IllegalArgumentException("o personagem é obrigatório");
+        if (personagem == null) {
+            throw new IllegalArgumentException("O personagem é obrigatório");
         }
 
         return personagem.getNivel() >= nivelMinimo && personagem.getEnergia() >= energiaMinima;
+    }
+
+    public void validarEntrada(Personagem personagem) {
+        if (personagem == null) {
+            throw new IllegalArgumentException("O personagem é obrigatório");
+        }
+
+        if (personagem.getNivel() < nivelMinimo) {
+            throw new PreRequisitoNaoAtendidoException(
+                    "Masmorra bloqueada! '" + nome + "' exige Nivel " + nivelMinimo
+                            + " (seu nivel atual: " + personagem.getNivel() + ").");
+        }
+
+        if (personagem.getEnergia() < energiaMinima) {
+            throw new PreRequisitoNaoAtendidoException(
+                    "Energia insuficiente para entrar em '" + nome + "' (exige pelo menos "
+                            + energiaMinima + " de energia). Clique em Descansar!");
+        }
     }
 
     public int getQtdDesafiosConcluidos() {

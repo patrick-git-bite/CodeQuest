@@ -19,6 +19,7 @@ import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import codequest.dominio.Desafio;
 import codequest.dominio.Leitura;
+import codequest.dominio.Masmorra;
 import codequest.dominio.Personagem;
 import codequest.dominio.Quiz;
 import codequest.dominio.Trilha;
@@ -57,7 +58,7 @@ public class JanelaJogoTeste {
                 verificar(((JLabel) buscar(janela, "classe")).getText().equals("Aprendiz de Guerreiro"), "Titulo de aprendiz da classe");
                 verificar(((JLabel) buscar(janela, "especializacao")).getText().contains("Inicial"), "Avatar nao altera especializacao");
                 capturar(janela, "out/janela-desktop.png");
-                janela.setSize(880, 740);
+                janela.setSize(940, 740);
                 janela.validate();
                 capturar(janela, "out/janela-compacta.png");
             } finally {
@@ -145,6 +146,47 @@ public class JanelaJogoTeste {
                 verificar(((JTextArea) buscar(jornada, "descricaoHeroi")).getText().contains("Aventureira"), "Exibe historia personalizada com nome");
             } finally {
                 jornada.dispose();
+            }
+
+            Personagem explorador = new Personagem("Explorador");
+            List<Masmorra> masmorrasTeste = List.of(
+                    new Masmorra("Cripta Inicial", "Facil", 1, 10, List.of(
+                            new Leitura("Pergaminho 1", Trilha.BACKEND, 200, 20, "Conteudo inicial"))),
+                    new Masmorra("Torre Bloqueada", "Dificil", 3, 20, List.of(
+                            new Leitura("Pergaminho 2", Trilha.FRONTEND, 100, 20, "Conteudo avancado"))));
+            JanelaJogo telaMasmorras = JanelaJogo.comMasmorras(explorador, masmorrasTeste);
+            try {
+                ((JButton) buscar(telaMasmorras, "abaDesafios")).doClick();
+                JButton btnMasmorra2 = (JButton) buscar(telaMasmorras, "masmorra2");
+                btnMasmorra2.doClick();
+                verificar(((JLabel) buscar(telaMasmorras, "resultadoDesafio")).getText().contains("Masmorra bloqueada"),
+                        "Bloqueia entrada sem nivel minimo");
+                ((JButton) buscar(telaMasmorras, "responder")).doClick();
+                verificar(explorador.getNivel() == 3, "Venceu 1a masmorra e subiu para nivel 3");
+                ((JButton) buscar(telaMasmorras, "abaDesafios")).doClick();
+                btnMasmorra2.doClick();
+                verificar(((JLabel) buscar(telaMasmorras, "tituloDesafio")).getText().equals("Pergaminho 2"),
+                        "Entra na 2a masmorra apos atingir nivel 3");
+                telaMasmorras.setVisible(true);
+                capturar(telaMasmorras, "out/janela-masmorras-teste.png");
+            } finally {
+                telaMasmorras.dispose();
+            }
+
+            Personagem heroiPadrao = new Personagem("Aegon");
+            heroiPadrao.ganharExperiencia(Trilha.BACKEND, 50);
+            JanelaJogo vitrineMasmorras = new JanelaJogo(heroiPadrao);
+            try {
+                vitrineMasmorras.setVisible(true);
+                ((JButton) buscar(vitrineMasmorras, "abaDesafios")).doClick();
+                @SuppressWarnings("unchecked")
+                JList<Desafio> listaPadrao = (JList<Desafio>) buscar(vitrineMasmorras, "listaDesafios");
+                listaPadrao.setSelectedIndex(1);
+                ((JToggleButton) buscar(vitrineMasmorras, "opcao2")).doClick();
+                ((JButton) buscar(vitrineMasmorras, "responder")).doClick();
+                capturar(vitrineMasmorras, "out/janela-masmorras.png");
+            } finally {
+                vitrineMasmorras.dispose();
             }
 
             for (int nivel : new int[] {3, 5}) {

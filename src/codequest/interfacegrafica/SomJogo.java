@@ -47,8 +47,24 @@ public final class SomJogo {
         tocar("hit_erro.wav");
     }
 
+    public void tocarMasmorraBloqueada() {
+        tocar("masmorra_bloqueada.wav");
+    }
+
+    public void tocarEntrarMasmorra() {
+        tocar("masmorra_entrar.wav");
+    }
+
     public void tocarAcerto(String prefixoClasse) {
         tocar(prefixoClasse + "_acerto.wav");
+    }
+
+    public void tocarPrevia(String prefixoClasse) {
+        tocar(prefixoClasse + "_previa.wav");
+    }
+
+    public void tocarInicio(String prefixoClasse) {
+        tocar(prefixoClasse + "_inicio.wav");
     }
 
     public void tocarOrdem(String prefixoClasse) {
