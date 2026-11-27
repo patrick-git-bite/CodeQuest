@@ -1,37 +1,42 @@
 # CodeQuest
 
-RPG desktop educativo de estudos de programacao em Java 21, Java Swing e Java Sound, desenvolvido por **Patrick Brando** e **Michael S. Boff** para o Trabalho de Grau B da disciplina de Programacao Orientada a Objetos (Prof. Jason Santos).
+RPG desktop educativo de estudos de programacao em **Java 21**, **Java Swing / Java 2D** e **Java Sound**, desenvolvido por **Patrick Brando** e **Michael S. Boff** para o Trabalho de Grau B da disciplina de Programacao Orientada a Objetos (Centro Universitario FTEC — Caxias do Sul/RS, Orientador: **Prof. Jason Santos**).
 
 ## Proposta
 
-O estudante escolhe uma das seis ordens de RPG (*Aventureiro*, *Bardo*, *Paladino*, *Guerreiro*, *Bruxo* ou *Feiticeiro*), cria seu personagem e explora **3 masmorras progressivas** (*Cripta dos Iniciados*, *Torre das Trilhas* e *Cidadela Fullstack*), resolvendo **10 desafios praticos** de **Backend** e **Frontend** (600 XP totais) entre atividades de **Quiz** e **Leitura**. Conforme acumula experiencia, seu personagem evolui de nivel, muda dinamicamente de arquetipo tecnico (*Aprendiz*, *Mago do Backend*, *Ladino do Frontend* ou *Arquimago Fullstack*) e desbloqueia novas artes, efeitos sonoros e locucoes epicas de RPG ate atingir a consagracao Veterana no nivel 5+.
+O estudante escolhe uma das seis ordens de RPG (*Aventureiro*, *Bardo*, *Paladino*, *Guerreiro*, *Bruxo* ou *Feiticeiro*), cria seu personagem no *Grande Salao da Academia* e explora **3 masmorras progressivas** (*Cripta dos Iniciados*, *Torre das Trilhas* e *Cidadela Fullstack*), enfrentando seus respectivos chefes ao resolver **10 desafios praticos** de **Backend** e **Frontend** (`400 XP` totais: `200 Backend + 200 Frontend`) entre atividades polimorficas de **Quiz** e **Leitura**.
+
+A cada resposta correta, o heroi golpeia fisicamente o chefe na arena pixel-art; ao errar, sofre contra-ataque e consome energia, podendo acampar na **Fogueira da Floresta** e aticar as brasas para restaurar `100/100` de energia. Somente ao concluir todos os desafios (`10/10`), o jogador atinge o **Nivel Maximo (Nivel 5)**, revela a **Ascensao Suprema** em `16:9` e desbloqueia a **Troca Sucessiva de Classe (`1/6` ate `6/6`)** — revelando o **Final Secreto do Panteao das Seis Ordens** ao consagrar todas as classes.
 
 ## Funcionalidades principais
 
-- **Criacao de personagem:** escolha de nome e ordem de RPG com previa visual e sonora.
-- **Painel de atributos em tempo real:** retrato, nivel geral, afinidade de estudos, XP por trilha, barra de XP, barra de energia e botao *Descansar*.
-- **Tres masmorras com pre-requisitos (`Masmorra`):** controle de nivel minimo, energia minima, dificuldade e progresso individual de desafios, lancando `PreRequisitoNaoAtendidoException` quando bloqueadas.
-- **Desafios polimorficos (`Desafio`, `Quiz` e `Leitura`):** recompensa concedida uma unica vez por atividade concluida, validacao previa com `RespostaInvalidaException` e consumo controlado com `EnergiaEsgotadaException`.
-- **Evolucao visual, narrativa e sonora em 3 fases (`SomJogo`):**
-  - **Niveis 1 e 2:** *Aprendiz da Ordem* com locucao de boas-vindas;
-  - **Niveis 3 e 4 (200+ XP):** despertar do retrato oficial da Ordem + locucao e tema da classe + desbloqueio da 2a masmorra;
-  - **Nivel 5+ (400+ XP):** *Ascensao Veterana* com cena completa de acao (`_action.png`), cronica lendaria personalizada, locucao epica + tema orquestral completo e desbloqueio da 3a masmorra.
+- **Grande Salao da Academia & Criacao de Personagem (`PainelCenaHeroi`):** escolha de nome e ordem de RPG com trilha sonora medieval continua sem interrupcao na selecao.
+- **Arena de Batalha 2D nas Masmorras (`PainelArenaMasmorra`):** cenarios exclusivos para cada masmorra com barra de HP do chefe (*Guardiao Esqueleto*, *Golem Arcano* e *Soberano Abissal*), animacao de investida com *screen shake* no acerto, contra-ataque no erro e chefe derrotado ao vencer a masmorra.
+- **Cutscenes Estilo Anime de Golpe Final (`PainelCutsceneGolpeFinal`):** 18 cenas widescreen `16:9` (`6 classes x 3 chefes`) exibindo o golpe classico exclusivo da Ordem ao derrotar cada chefe, com replay ao clicar na arena concluida.
+- **Descanso Interativo na Fogueira da Floresta (`PainelCutsceneFogueira`):** 6 cenas noturnas `16:9` de acampamento com som real de lenha crepitando e floresta; segure `Espaco` (ou clique 3x em *Aticar a Fogueira*) para aquecer o acampamento e restaurar `100/100` de energia.
+- **Ascensao Suprema no Nivel Maximo & Multiclasse Sucessiva (`1/6` a `6/6`):**
+  - **Niveis 1 e 2:** *Aprendiz da Ordem* com locucao introdutoria;
+  - **Niveis 3 e 4:** despertar do traje oficial da Ordem e avanco pelas masmorras;
+  - **Nivel 5 (`MAX` — somente ao concluir `10/10`):** retrato lateral evoluido com moldura dourada (`*_action.png`), cena central widescreen `16:9` animada (`*_supremo.png`), locucao lendaria e liberacao do botao **Trocar Classe** (reiniciando as masmorras via copia polimorfica para evoluir a proxima Ordem do Nivel 1 ao Maximo).
+- **Final Secreto Verdadeiro (`6/6` — `PainelCutscenePanteao`):** ao consagrar todas as 6 Ordens, exibe *O Panteao das Seis Ordens* com todos os herois reunidos, fanfarra real e pergaminho animado de creditos finais.
+  - *Atalhos de apresentacao para demonstracao em banca:* `Ctrl + Shift + P` (marca `5/6` Ordens dominadas para fechar a 6a ao vivo) e `Ctrl + Shift + F` (abre diretamente o Final Secreto `6/6`).
+- **Motor de Audio com *Stream* Continuo e *Audio Ducking* (`SomJogo`):** 6 trilhas sonoras de RPG/acampamento em loop continuo que reduzem suavemente o volume (~20%) durante as 18 locucoes narradas e retornam a 100% automaticamente, alem de impactos fisicos reais de *auto-attack* (`AA`) por classe, som de falta de energia e efeitos de combate.
 
 ## Conceitos de POO e Tecnologias
 
-- **Java 21 (LTS) + Java Swing / Java 2D / Java Sound (`javax.sound.sampled`):** interface grafica desktop customizada e sistema completo de efeitos sonoros e locucoes WAV sem frameworks externos.
-- **Encapsulamento:** `Personagem`, `Masmorra` e `Desafio` protegem seus atributos internos sem setters soltos, derivando nivel, arquetipo e conclusao sob demanda.
+- **Java 21 (LTS) + Java Swing / Java 2D / Java Sound:** interface grafica desktop customizada e motor de audio sem bibliotecas externas.
+- **Encapsulamento:** `Personagem`, `Masmorra` e `Desafio` protegem seus atributos internos (`private`), calculando nivel, arquetipo e progresso dinamicamente sem *setters* abertos.
 - **Composicao e Colecoes Imutaveis:** `Masmorra` compoe `List<Desafio>` e `Quiz` compoe `List<String>`, expondo copias defensivas com `List.copyOf`.
-- **Classe Abstrata, Heranca e Polimorfismo:** `Desafio` define o contrato comum no Template Method `public final boolean tentar(Personagem, String)`, especializado por `Quiz` e `Leitura`.
+- **Classe Abstrata, Heranca e Polimorfismo Duplo:** `Desafio` define o Template Method `public final boolean tentar(Personagem, String)` e o contrato polimorfico `criarCopiaReiniciada()`, especializados por `Quiz` e `Leitura`.
 - **Tratamento de Excecoes:** tres excecoes customizadas de dominio (`PreRequisitoNaoAtendidoException`, `EnergiaEsgotadaException` e `RespostaInvalidaException`), alem de validacoes com `IllegalArgumentException` e `Math.addExact`.
 
 ## Estrutura do projeto
 
 ```text
 src/       # pacotes codequest.dominio, codequest.interfacegrafica e Main
-resources/ # retratos/cenas em PNG, efeitos/locucoes em WAV e creditos
-tests/     # 4 suites automatizadas de dominio e interface Swing
-docs/      # requisitos, modelo UML e artigo academico do Grau B
+resources/ # avatares, masmorras, finalizacoes, fogueira, ascensao (PNG) e sons/trilhas (WAV)
+tests/     # 4 suites automatizadas de dominio e interface Swing + audio
+docs/      # requisitos, modelo UML e artigo academico do Grau B (.md e .docx)
 ```
 
 ## Como compilar e executar
@@ -39,7 +44,7 @@ docs/      # requisitos, modelo UML e artigo academico do Grau B
 Com JDK 21 instalado (com suporte grafico para abrir a janela Swing), execute na raiz do projeto:
 
 ```bash
-javac -d out src/codequest/dominio/*.java src/codequest/interfacegrafica/*.java src/codequest/Main.java
+javac -Xlint:all -d out src/codequest/dominio/*.java src/codequest/interfacegrafica/*.java src/codequest/Main.java
 java -cp out:resources codequest.Main
 ```
 
@@ -48,10 +53,10 @@ java -cp out:resources codequest.Main
 ## Como executar as 4 suites de testes automatizados
 
 ```bash
-javac -d out src/codequest/dominio/*.java src/codequest/interfacegrafica/*.java src/codequest/Main.java tests/codequest/dominio/*.java tests/codequest/interfacegrafica/*.java
-java -cp out codequest.dominio.PersonagemTeste
-java -cp out codequest.dominio.DesafioTeste
-java -cp out codequest.dominio.MasmorraTeste
+javac -Xlint:all -d out src/codequest/dominio/*.java src/codequest/interfacegrafica/*.java src/codequest/Main.java tests/codequest/dominio/*.java tests/codequest/interfacegrafica/*.java
+java -cp out:resources codequest.dominio.PersonagemTeste
+java -cp out:resources codequest.dominio.DesafioTeste
+java -cp out:resources codequest.dominio.MasmorraTeste
 java -cp out:resources codequest.interfacegrafica.JanelaJogoTeste
 ```
 

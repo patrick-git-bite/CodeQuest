@@ -30,4 +30,9 @@ public class Leitura extends Desafio {
     public String getConteudo() {
         return conteudo;
     }
+
+    @Override
+    public Leitura criarCopiaReiniciada() {
+        return new Leitura(getTituloDesafio(), getTrilha(), getRecompensaXp(), getCustoEnergia(), conteudo);
+    }
 }

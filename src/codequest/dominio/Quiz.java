@@ -69,4 +69,9 @@ public class Quiz extends Desafio {
     public List<String> getAlternativas() {
         return alternativas;
     }
+
+    @Override
+    public Quiz criarCopiaReiniciada() {
+        return new Quiz(getTituloDesafio(), getTrilha(), getRecompensaXp(), getCustoEnergia(), enunciado, alternativas, indiceRC);
+    }
 }

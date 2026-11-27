@@ -32,6 +32,8 @@ public abstract class Desafio {
 
     protected abstract boolean avaliarResposta(String resposta);
 
+    public abstract Desafio criarCopiaReiniciada();
+
     public final boolean tentar(Personagem personagem, String resposta) {
         if (personagem == null) {
             throw new IllegalArgumentException("O personagem é obrigatório!");

@@ -12,15 +12,22 @@ import java.awt.Graphics;
 import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultListCellRenderer;
@@ -28,6 +35,8 @@ import javax.swing.DefaultListModel;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -38,6 +47,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
+import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingConstants;
@@ -75,7 +85,7 @@ public final class JanelaJogo extends JFrame {
             new String[] {"Aventureiro", "Bardo", "Paladino", "Guerreiro", "Bruxo", "Feiticeiro"});
     private final JTextField nome = new JTextField(16);
     private final JLabel avatar = new JLabel("", SwingConstants.CENTER);
-    private final JLabel cena = new JLabel("", SwingConstants.CENTER);
+    private final PainelCenaHeroi cena = new PainelCenaHeroi();
     private final JLabel identidade = rotulo("Novo aventureiro", 22);
     private final JLabel especializacao = rotulo("Aprendiz", 16);
     private final JLabel bannerAscensao = rotulo("", 13);
@@ -84,6 +94,7 @@ public final class JanelaJogo extends JFrame {
     private final JLabel fase = rotulo("O inicio de uma lenda", 15);
     private final JTextArea descricaoHeroi = new JTextArea(3, 36);
     private final JButton botaoContinuarJornada = new JButton("Continuar Masmorras ->");
+    private final JButton botaoTrocarClasse = new JButton("Trocar Classe [Bloq.]");
     private final JLabel ordemFixa = rotulo("Aventureiro", 18);
     private final JLabel experiencia = rotulo("Backend: 0 XP | Frontend: 0 XP", 14);
     private final JProgressBar barraXp = new JProgressBar(0, 100);
@@ -100,6 +111,10 @@ public final class JanelaJogo extends JFrame {
     private final JButton botaoSom = new JButton("Som: ON");
     private final JLabel contadorProgresso = rotulo("Concluidos: 0 / 0", 14);
     private final transient SomJogo somJogo = new SomJogo();
+    private final PainelArenaMasmorra arenaMasmorra = new PainelArenaMasmorra();
+    private final PainelCutsceneGolpeFinal cutsceneGolpeFinal = new PainelCutsceneGolpeFinal();
+    private final PainelCutsceneFogueira cutsceneFogueira = new PainelCutsceneFogueira();
+    private final PainelCutscenePanteao cutscenePanteao = new PainelCutscenePanteao();
 
     private final JPanel barraMasmorras = painel(new GridLayout(1, 0, 8, 0));
     private final transient List<JButton> botoesMasmorra = new ArrayList<>();
@@ -108,10 +123,10 @@ public final class JanelaJogo extends JFrame {
     private final JList<Desafio> listaDesafios = new JList<>(modeloDesafios);
     private final JLabel badgeTipoTrilha = rotulo("", 12);
     private final JLabel badgeStatus = rotulo("", 12);
-    private final JLabel tituloDesafio = rotulo("", 20);
+    private final JLabel tituloDesafio = rotulo("", 19);
     private final JLabel detalhesDesafio = rotulo("", 13);
     private final JTextArea textoAtividade = new JTextArea();
-    private final JPanel painelOpcoes = new JPanel(new GridLayout(0, 1, 0, 8));
+    private final JPanel painelOpcoes = new JPanel(new GridLayout(0, 1, 0, 5));
     private final ButtonGroup grupoOpcoes = new ButtonGroup();
     private final transient List<JToggleButton> botoesOpcoes = new ArrayList<>();
     private final transient Map<Desafio, Integer> indiceCorretoConhecido = new HashMap<>();
@@ -120,11 +135,21 @@ public final class JanelaJogo extends JFrame {
     private final JButton responder = new JButton("Confirmar Resposta");
     private final JButton proximo = new JButton("Proximo ->");
 
+    private record ProgressoOrdem(
+            Personagem personagem,
+            List<Masmorra> masmorras,
+            Map<Desafio, Integer> respostasCorretas) {}
+
     private transient Personagem personagem;
-    private final transient List<Masmorra> masmorras;
+    private final transient List<Masmorra> modeloMasmorrasBase;
+    private transient List<Masmorra> masmorras;
+    private final transient Map<Integer, ProgressoOrdem> progressosSalvos = new HashMap<>();
+    private final transient Set<Integer> ordensDominadas = new HashSet<>();
     private int indiceMasmorraAtual;
     private boolean abaDesafiosAtiva;
     private boolean atualizandoLista;
+    private boolean trocandoOrdemInternamente;
+    private boolean panteaoJaExibido;
     private int ultimoIndiceErrado = -1;
 
     public JanelaJogo() {
@@ -146,16 +171,18 @@ public final class JanelaJogo extends JFrame {
     private JanelaJogo(List<Masmorra> masmorras, Personagem personagem) {
         super("CodeQuest | Jornada do personagem");
         this.personagem = personagem;
-        this.masmorras = masmorras == null ? List.of() : List.copyOf(masmorras);
+        List<Masmorra> listaInicial = masmorras == null ? List.of() : List.copyOf(masmorras);
+        this.modeloMasmorrasBase = listaInicial.stream().map(Masmorra::criarCopiaReiniciada).toList();
+        this.masmorras = listaInicial;
         this.indiceMasmorraAtual = 0;
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(940, 740));
-        setSize(1160, 830);
+        setMinimumSize(new Dimension(940, 750));
+        setSize(1200, 895);
         setLocationRelativeTo(null);
 
-        JPanel conteudo = painel(new BorderLayout(16, 12));
+        JPanel conteudo = painel(new BorderLayout(16, 10));
         conteudo.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(OURO, 3), BorderFactory.createEmptyBorder(14, 18, 12, 18)));
+                BorderFactory.createLineBorder(OURO, 3), BorderFactory.createEmptyBorder(12, 18, 10, 18)));
         JPanel cabecalho = painel(new BorderLayout(8, 6));
         JLabel titulo = rotulo("CODEQUEST", 30);
         titulo.setForeground(OURO);
@@ -173,6 +200,9 @@ public final class JanelaJogo extends JFrame {
         botaoSom.addActionListener(event -> {
             boolean ligado = somJogo.alternar();
             botaoSom.setText(ligado ? "Som: ON" : "Som: OFF");
+            if (ligado && isShowing()) {
+                sincronizarTrilhaMusicalFundo();
+            }
         });
         JPanel controlesCabecalho = painel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         controlesCabecalho.add(botaoOuvirTema);
@@ -184,7 +214,7 @@ public final class JanelaJogo extends JFrame {
                 BorderFactory.createEmptyBorder(0, 0, 6, 0)));
         conteudo.add(cabecalho, BorderLayout.NORTH);
 
-        JPanel centro = painel(new BorderLayout(16, 12));
+        JPanel centro = painel(new BorderLayout(16, 10));
         centro.add(criarPerfil(), BorderLayout.WEST);
         centro.add(criarAreaPrincipal(), BorderLayout.CENTER);
         conteudo.add(centro, BorderLayout.CENTER);
@@ -210,20 +240,23 @@ public final class JanelaJogo extends JFrame {
         conteudo.add(rodape, BorderLayout.SOUTH);
 
         setContentPane(conteudo);
+        setGlassPane(cutsceneGolpeFinal);
+        arenaMasmorra.setAoClicarReplayFinalizador(() -> abrirCutsceneGolpeFinal(false, false));
 
         aparencia.addActionListener(event -> {
-            atualizarImagens();
-            if (this.personagem == null && isShowing()) {
-                somJogo.tocarPrevia(arquivos[aparencia.getSelectedIndex()]);
+            if (trocandoOrdemInternamente) {
+                return;
             }
+            // Apenas atualiza o visual e a lore sem cortar a trilha sonora!
+            // O som da classe toca somente ao confirmar em 'Criar personagem' (ou 'Ouvir Tema').
+            atualizarImagens();
+            sincronizarArenaMasmorra(false);
         });
-        descansar.addActionListener(event -> {
-            if (this.personagem != null) {
-                this.personagem.descansar();
-                atualizarPerfil();
-                atualizarBotoesMasmorra();
-                definirFeedback("Energia restaurada em 100/100! Continue explorando as masmorras.", VERDE_FUNDO, VERDE_BORDA);
-                mensagem.setText("Energia recuperada. Sua jornada continua!");
+        descansar.addActionListener(event -> iniciarDescansoNaFogueira());
+
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()) {
+                sincronizarTrilhaMusicalFundo();
             }
         });
 
@@ -232,6 +265,8 @@ public final class JanelaJogo extends JFrame {
         atualizarAbas();
         atualizarPerfil();
         atualizarImagens();
+        sincronizarArenaMasmorra(false);
+        configurarAtalhosApresentacao();
     }
 
     private static List<Masmorra> embrulharEmMasmorraUnica(List<Desafio> desafios) {
@@ -242,7 +277,7 @@ public final class JanelaJogo extends JFrame {
     }
 
     private JPanel criarAreaPrincipal() {
-        JPanel principal = painel(new BorderLayout(0, 10));
+        JPanel principal = painel(new BorderLayout(0, 8));
         JPanel barraTopo = painel(new BorderLayout(10, 0));
         JPanel navegacao = painel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         abaHeroi.setName("abaHeroi");
@@ -296,12 +331,7 @@ public final class JanelaJogo extends JFrame {
         topoHeroi.add(bannerAscensao, BorderLayout.NORTH);
         topoHeroi.add(titulos, BorderLayout.CENTER);
         estandarte.add(topoHeroi, BorderLayout.NORTH);
-
-        JPanel molduraCena = painel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-        cena.setName("cena");
-        cena.setPreferredSize(new Dimension(368, 368));
-        molduraCena.add(cena);
-        estandarte.add(molduraCena, BorderLayout.CENTER);
+        estandarte.add(cena, BorderLayout.CENTER);
 
         JPanel pergaminhoLore = new JPanel(new BorderLayout(12, 6));
         pergaminhoLore.setBackground(PAINEL);
@@ -346,14 +376,26 @@ public final class JanelaJogo extends JFrame {
         atualizarAbas();
         if (mostrarDesafios) {
             atualizarBotoesMasmorra();
+            sincronizarArenaMasmorra(true);
             atualizarDesafioSelecionado(true);
             cartoesCentro.show(areaCartoes, "desafios");
         } else {
             atualizarImagens();
             cartoesCentro.show(areaCartoes, "estandarte");
         }
+        if (isShowing()) {
+            sincronizarTrilhaMusicalFundo();
+        }
         areaCartoes.revalidate();
         areaCartoes.repaint();
+    }
+
+    private void sincronizarTrilhaMusicalFundo() {
+        if (abaDesafiosAtiva) {
+            somJogo.iniciarAmbienteMasmorra(indiceMasmorraAtual);
+        } else {
+            somJogo.iniciarTrilhaSalao(jornadaCompleta());
+        }
     }
 
     private void atualizarAbas() {
@@ -362,20 +404,23 @@ public final class JanelaJogo extends JFrame {
     }
 
     private JPanel criarPainelDesafios() {
-        JPanel raizDesafios = painel(new BorderLayout(0, 10));
+        JPanel raizDesafios = painel(new BorderLayout(0, 8));
 
-        JPanel secaoMasmorras = painel(new BorderLayout(0, 4));
+        JPanel topoMasmorraEArena = painel(new BorderLayout(0, 6));
+        JPanel secaoMasmorras = painel(new BorderLayout(0, 3));
         JLabel rotuloMasmorras = rotulo("MASMORRAS DA ACADEMIA (SELECIONE PARA EXPLORAR)", 12);
         rotuloMasmorras.setForeground(OURO);
         secaoMasmorras.add(rotuloMasmorras, BorderLayout.NORTH);
         barraMasmorras.setName("barraMasmorras");
         secaoMasmorras.add(barraMasmorras, BorderLayout.CENTER);
-        raizDesafios.add(secaoMasmorras, BorderLayout.NORTH);
+        topoMasmorraEArena.add(secaoMasmorras, BorderLayout.NORTH);
+        topoMasmorraEArena.add(arenaMasmorra, BorderLayout.CENTER);
+        raizDesafios.add(topoMasmorraEArena, BorderLayout.NORTH);
 
         JPanel container = painel(new BorderLayout(12, 0));
 
-        JPanel colunaLista = painel(new BorderLayout(0, 6));
-        colunaLista.setPreferredSize(new Dimension(225, 360));
+        JPanel colunaLista = painel(new BorderLayout(0, 4));
+        colunaLista.setPreferredSize(new Dimension(222, 320));
         rotuloListaDesafios.setForeground(OURO);
         colunaLista.add(rotuloListaDesafios, BorderLayout.NORTH);
 
@@ -383,11 +428,12 @@ public final class JanelaJogo extends JFrame {
         listaDesafios.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         listaDesafios.setBackground(PAINEL_INTERNO);
         listaDesafios.setForeground(TEXTO);
-        listaDesafios.setFixedCellHeight(56);
+        listaDesafios.setFixedCellHeight(54);
         listaDesafios.setCellRenderer(this::renderizarItemDesafio);
         listaDesafios.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting() && !atualizandoLista) {
                 ultimoIndiceErrado = -1;
+                sincronizarArenaMasmorra(false);
                 atualizarDesafioSelecionado(true);
             }
         });
@@ -398,28 +444,28 @@ public final class JanelaJogo extends JFrame {
         colunaLista.add(rolagemLista, BorderLayout.CENTER);
         container.add(colunaLista, BorderLayout.WEST);
 
-        JPanel cartao = new JPanel(new BorderLayout(0, 12));
+        JPanel cartao = new JPanel(new BorderLayout(0, 8));
         cartao.setBackground(PAINEL);
         cartao.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(OURO), BorderFactory.createEmptyBorder(14, 16, 14, 16)));
+                BorderFactory.createLineBorder(OURO), BorderFactory.createEmptyBorder(10, 14, 10, 14)));
 
-        JPanel cabecalhoAtividade = new JPanel(new BorderLayout(0, 6));
+        JPanel cabecalhoAtividade = new JPanel(new BorderLayout(0, 4));
         cabecalhoAtividade.setBackground(PAINEL);
         JPanel linhaBadges = new JPanel(new BorderLayout(8, 0));
         linhaBadges.setBackground(PAINEL);
         badgeTipoTrilha.setOpaque(true);
         badgeTipoTrilha.setFont(new Font(Font.SERIF, Font.BOLD, 12));
-        badgeTipoTrilha.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        badgeTipoTrilha.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8));
         badgeStatus.setOpaque(true);
         badgeStatus.setFont(new Font(Font.SERIF, Font.BOLD, 12));
-        badgeStatus.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        badgeStatus.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8));
         linhaBadges.add(badgeTipoTrilha, BorderLayout.WEST);
         linhaBadges.add(badgeStatus, BorderLayout.EAST);
 
-        JPanel blocoTitulo = new JPanel(new GridLayout(2, 1, 0, 2));
+        JPanel blocoTitulo = new JPanel(new GridLayout(2, 1, 0, 1));
         blocoTitulo.setBackground(PAINEL);
         tituloDesafio.setName("tituloDesafio");
-        tituloDesafio.setFont(new Font(Font.SERIF, Font.BOLD, 20));
+        tituloDesafio.setFont(new Font(Font.SERIF, Font.BOLD, 19));
         tituloDesafio.setForeground(OURO);
         detalhesDesafio.setName("detalhesDesafio");
         detalhesDesafio.setForeground(TEXTO_SUAVE);
@@ -430,22 +476,22 @@ public final class JanelaJogo extends JFrame {
         cabecalhoAtividade.add(blocoTitulo, BorderLayout.CENTER);
         cabecalhoAtividade.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(90, 78, 52)),
-                BorderFactory.createEmptyBorder(0, 0, 8, 0)));
+                BorderFactory.createEmptyBorder(0, 0, 6, 0)));
         cartao.add(cabecalhoAtividade, BorderLayout.NORTH);
 
-        JPanel conteudoRolavel = new JPanel(new BorderLayout(0, 12));
+        JPanel conteudoRolavel = new JPanel(new BorderLayout(0, 8));
         conteudoRolavel.setBackground(PAINEL);
 
         textoAtividade.setName("textoAtividade");
         textoAtividade.setEditable(false);
         textoAtividade.setLineWrap(true);
         textoAtividade.setWrapStyleWord(true);
-        textoAtividade.setFont(new Font(Font.SERIF, Font.PLAIN, 17));
+        textoAtividade.setFont(new Font(Font.SERIF, Font.PLAIN, 16));
         textoAtividade.setBackground(PAINEL_INTERNO);
         textoAtividade.setForeground(TEXTO);
         textoAtividade.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(110, 92, 56)),
-                BorderFactory.createEmptyBorder(12, 14, 12, 14)));
+                BorderFactory.createEmptyBorder(9, 12, 9, 12)));
         conteudoRolavel.add(textoAtividade, BorderLayout.NORTH);
 
         JPanel envoltorioOpcoes = new JPanel(new BorderLayout());
@@ -462,15 +508,15 @@ public final class JanelaJogo extends JFrame {
         estilizarRolagem(rolagemMiolo);
         cartao.add(rolagemMiolo, BorderLayout.CENTER);
 
-        JPanel rodapeAtividade = new JPanel(new BorderLayout(0, 8));
+        JPanel rodapeAtividade = new JPanel(new BorderLayout(0, 6));
         rodapeAtividade.setBackground(PAINEL);
 
         faixaFeedback.setBackground(PAINEL_INTERNO);
         faixaFeedback.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(OURO),
-                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
         resultadoDesafio.setName("resultadoDesafio");
-        resultadoDesafio.setFont(new Font(Font.SERIF, Font.BOLD, 14));
+        resultadoDesafio.setFont(new Font(Font.SERIF, Font.BOLD, 13));
         faixaFeedback.add(resultadoDesafio, BorderLayout.CENTER);
         rodapeAtividade.add(faixaFeedback, BorderLayout.NORTH);
 
@@ -536,25 +582,25 @@ public final class JanelaJogo extends JFrame {
                 botao.setForeground(concluida ? VERDE_BORDA : OURO);
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(concluida ? VERDE_BORDA : OURO, 2),
-                        BorderFactory.createEmptyBorder(7, 8, 7, 8)));
+                        BorderFactory.createEmptyBorder(6, 8, 6, 8)));
             } else if (concluida) {
                 botao.setBackground(VERDE_FUNDO);
                 botao.setForeground(VERDE_BORDA);
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(VERDE_BORDA, 1),
-                        BorderFactory.createEmptyBorder(8, 9, 8, 9)));
+                        BorderFactory.createEmptyBorder(7, 9, 7, 9)));
             } else if (personagem != null && !liberada) {
                 botao.setBackground(PAINEL_INTERNO);
                 botao.setForeground(new Color(145, 135, 118));
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(new Color(75, 68, 56), 1),
-                        BorderFactory.createEmptyBorder(8, 9, 8, 9)));
+                        BorderFactory.createEmptyBorder(7, 9, 7, 9)));
             } else {
                 botao.setBackground(PAINEL);
                 botao.setForeground(TEXTO);
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(new Color(110, 92, 56), 1),
-                        BorderFactory.createEmptyBorder(8, 9, 8, 9)));
+                        BorderFactory.createEmptyBorder(7, 9, 7, 9)));
             }
         }
     }
@@ -569,7 +615,12 @@ public final class JanelaJogo extends JFrame {
                 alvo.validarEntrada(personagem);
             } catch (PreRequisitoNaoAtendidoException exception) {
                 if (isShowing()) {
-                    somJogo.tocarMasmorraBloqueada();
+                    if (personagem.getNivel() >= alvo.getNivelMinimo()
+                            && personagem.getEnergia() < alvo.getEnergiaMinima()) {
+                        somJogo.tocarSemEnergia();
+                    } else {
+                        somJogo.tocarMasmorraBloqueada();
+                    }
                 }
                 definirFeedback(exception.getMessage(), ERRO_FUNDO, ERRO_BORDA);
                 mensagem.setText(exception.getMessage());
@@ -581,8 +632,12 @@ public final class JanelaJogo extends JFrame {
         this.ultimoIndiceErrado = -1;
         carregarListaDesafiosMasmorraAtual(0);
         atualizarBotoesMasmorra();
-        if (mudou && tocarSomPorta && isShowing()) {
-            somJogo.tocarEntrarMasmorra();
+        sincronizarArenaMasmorra(false);
+        if (abaDesafiosAtiva && isShowing()) {
+            somJogo.iniciarAmbienteMasmorra(indiceMasmorraAtual);
+            if (mudou && tocarSomPorta) {
+                somJogo.tocarEntrarMasmorra();
+            }
         }
         definirFeedback(
                 "Explorando " + alvo.getNome() + " (Dificuldade: " + alvo.getDificuldade()
@@ -592,6 +647,34 @@ public final class JanelaJogo extends JFrame {
         return true;
     }
 
+    private void sincronizarArenaMasmorra(boolean manterEstadoCombateRecente) {
+        int idxOrdem = aparencia.getSelectedIndex();
+        String arquivoClasse = arquivos[idxOrdem];
+        String nomeOrdem = (String) aparencia.getSelectedItem();
+        int nivel = personagem == null ? 1 : personagem.getNivel();
+        String retrato = nivel < 3 ? "aprendiz" : arquivoClasse;
+        String nomeHeroi = personagem == null ? "Aventureiro" : personagem.getNome();
+
+        if (masmorras.isEmpty()) {
+            arenaMasmorra.atualizarCena(0, "Masmorra", arquivoClasse, retrato, nomeHeroi, nomeOrdem, nivel, 1, 1, false);
+            return;
+        }
+        Masmorra atual = masmorras.get(indiceMasmorraAtual);
+        int total = atual.getDesafios().size();
+        int restantes = Math.max(0, total - atual.getQtdDesafiosConcluidos());
+        arenaMasmorra.atualizarCena(
+                indiceMasmorraAtual,
+                atual.getNome(),
+                arquivoClasse,
+                retrato,
+                nomeHeroi,
+                nomeOrdem,
+                nivel,
+                restantes,
+                total,
+                manterEstadoCombateRecente);
+    }
+
     private Component renderizarItemDesafio(
             JList<? extends Desafio> lista, Desafio desafio, int indice, boolean selecionado, boolean foco) {
         JPanel item = new JPanel(new BorderLayout(4, 2));
@@ -599,7 +682,7 @@ public final class JanelaJogo extends JFrame {
         item.setBackground(selecionado ? BOTAO_VINHO : (indice % 2 == 0 ? PAINEL : PAINEL_INTERNO));
         item.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, selecionado ? 4 : 0, 1, 0, selecionado ? OURO : new Color(65, 58, 48)),
-                BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+                BorderFactory.createEmptyBorder(5, 8, 5, 8)));
 
         String icone = desafio.isConcluido() ? "[OK] " : (indice + 1) + ". ";
         JLabel nomeItem = rotulo(icone + desafio.getTituloDesafio(), 13);
@@ -643,8 +726,18 @@ public final class JanelaJogo extends JFrame {
         JPanel escolha = painel(new BorderLayout(0, 4));
         escolha.add(rotulo("ORDEM DO AVENTUREIRO", 12), BorderLayout.NORTH);
         escolha.add(aparencia, BorderLayout.CENTER);
+
+        JPanel painelOrdemPosCriacao = painel(new BorderLayout(0, 4));
         ordemFixa.setForeground(OURO);
-        escolha.add(ordemFixa, BorderLayout.SOUTH);
+        botaoTrocarClasse.setName("trocarClasse");
+        botaoTrocarClasse.setFont(new Font(Font.SERIF, Font.BOLD, 12));
+        botaoTrocarClasse.setFocusPainted(false);
+        botaoTrocarClasse.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        botaoTrocarClasse.addActionListener(event -> abrirSeletorTrocaClasse());
+        painelOrdemPosCriacao.add(ordemFixa, BorderLayout.NORTH);
+        painelOrdemPosCriacao.add(botaoTrocarClasse, BorderLayout.SOUTH);
+
+        escolha.add(painelOrdemPosCriacao, BorderLayout.SOUTH);
         retrato.add(escolha, BorderLayout.NORTH);
         retrato.add(avatar, BorderLayout.CENTER);
         perfil.add(retrato, BorderLayout.NORTH);
@@ -664,8 +757,10 @@ public final class JanelaJogo extends JFrame {
             personagem = new Personagem(nome.getText());
             atualizarPerfil();
             atualizarBotoesMasmorra();
+            sincronizarArenaMasmorra(false);
             atualizarDesafioSelecionado(true);
             if (isShowing()) {
+                somJogo.definirTrilhaDesejada(SomJogo.TRILHA_SALAO);
                 somJogo.tocarInicio(arquivos[aparencia.getSelectedIndex()]);
             }
             mensagem.setText("Personagem criado! Abra 'Masmorras & Desafios' no topo para iniciar sua jornada.");
@@ -680,19 +775,67 @@ public final class JanelaJogo extends JFrame {
             somJogo.tocarPrevia(prefixo);
             return;
         }
-        int nivel = personagem.getNivel();
-        if (nivel >= 5) {
+        if (jornadaCompleta()) {
             somJogo.tocarVeterano(prefixo);
-        } else if (nivel >= 3) {
+        } else if (personagem.getNivel() >= 3) {
             somJogo.tocarOrdem(prefixo);
         } else {
             somJogo.tocarInicio(prefixo);
         }
     }
 
+    private void iniciarDescansoNaFogueira() {
+        if (this.personagem == null || this.personagem.getEnergia() >= 100) {
+            return;
+        }
+        // Em execucao sem tela aberta (testes unitarios de dominio/perfil), aplica direto
+        if (!isShowing()) {
+            concluirRecuperacaoEnergia();
+            return;
+        }
+        int indiceOrdem = aparencia.getSelectedIndex();
+        String arquivoClasse = arquivos[indiceOrdem];
+        String retratoFogueira = (personagem.getNivel() < 3 && !jornadaCompleta()) ? "aprendiz" : arquivoClasse;
+        String nomeOrdem = (String) aparencia.getSelectedItem();
+
+        somJogo.iniciarAmbienteFogueira();
+        setGlassPane(cutsceneFogueira);
+        cutsceneFogueira.setBounds(0, 0, getRootPane().getWidth(), getRootPane().getHeight());
+        cutsceneFogueira.exibir(
+                retratoFogueira,
+                personagem.getNome(),
+                nomeOrdem,
+                personagem.getEnergia(),
+                somJogo::tocarAticarBrasa,
+                this::concluirRecuperacaoEnergia,
+                () -> {
+                    if (isShowing()) {
+                        sincronizarTrilhaMusicalFundo();
+                    }
+                });
+        getRootPane().validate();
+    }
+
+    private void concluirRecuperacaoEnergia() {
+        if (this.personagem == null) {
+            return;
+        }
+        this.personagem.descansar();
+        atualizarPerfil();
+        atualizarBotoesMasmorra();
+        sincronizarArenaMasmorra(false);
+        definirFeedback("Energia restaurada em 100/100 na fogueira! Continue explorando as masmorras.", VERDE_FUNDO, VERDE_BORDA);
+        mensagem.setText("Energia recuperada no acampamento da floresta. Sua jornada continua!");
+    }
+
     @Override
     public void dispose() {
-        somJogo.parar();
+        cutsceneGolpeFinal.encerrar();
+        cutsceneFogueira.encerrar();
+        cutscenePanteao.encerrar();
+        cena.encerrar();
+        arenaMasmorra.encerrar();
+        somJogo.encerrarTudo();
         super.dispose();
     }
 
@@ -739,6 +882,11 @@ public final class JanelaJogo extends JFrame {
         return masmorras.stream().filter(Masmorra::isConcluida).count();
     }
 
+    private boolean jornadaCompleta() {
+        int total = totalDesafiosGlobal();
+        return personagem != null && total > 0 && contarConcluidosGlobal() == total;
+    }
+
     private void atualizarContadorProgresso() {
         int concluidos = contarConcluidosGlobal();
         int total = totalDesafiosGlobal();
@@ -762,11 +910,10 @@ public final class JanelaJogo extends JFrame {
                 return;
             }
         }
-        // Se a masmorra atual terminou, tenta avancar para a proxima masmorra desbloqueada com desafios pendentes
         for (int m = 0; m < masmorras.size(); m++) {
             Masmorra candidata = masmorras.get(m);
             if (!candidata.isConcluida() && (personagem == null || candidata.permissaoEntrada(personagem))) {
-                if (tentarSelecionarMasmorra(m, false)) {
+                if (tentarSelecionarMasmorra(m, true)) {
                     List<Desafio> novos = desafiosDaMasmorraAtual();
                     for (int j = 0; j < novos.size(); j++) {
                         if (!novos.get(j).isConcluido()) {
@@ -819,28 +966,32 @@ public final class JanelaJogo extends JFrame {
 
         if (desafio instanceof Quiz quiz) {
             textoAtividade.setText(quiz.getEnunciado());
-            JLabel dicaOpcoes = rotulo(
-                    desafio.isConcluido()
-                            ? "Alternativas do desafio (ja concluido):"
-                            : "Clique em uma alternativa abaixo e confirme sua resposta:",
-                    14);
-            dicaOpcoes.setForeground(OURO);
-            painelOpcoes.add(dicaOpcoes);
-
             Integer indiceCorreto = indiceCorretoConhecido.get(desafio);
             List<String> alternativas = quiz.getAlternativas();
             for (int i = 0; i < alternativas.size(); i++) {
                 char letra = i < letras.length ? letras[i] : (char) ('1' + i);
                 String prefixo = indiceCorreto != null && indiceCorreto == i ? "[CORRETA]  " : "";
-                JToggleButton botaoOpcao = new JToggleButton(prefixo + letra + ")  " + alternativas.get(i));
+                JToggleButton botaoOpcao = new JToggleButton(prefixo + letra + ")  " + alternativas.get(i)) {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    protected void paintComponent(Graphics graphics) {
+                        graphics.setColor(getBackground());
+                        graphics.fillRect(0, 0, getWidth(), getHeight());
+                        super.paintComponent(graphics);
+                    }
+                };
+                botaoOpcao.setContentAreaFilled(false);
+                botaoOpcao.setOpaque(false);
                 botaoOpcao.setName("opcao" + (i + 1));
                 botaoOpcao.setHorizontalAlignment(SwingConstants.LEFT);
                 botaoOpcao.setFocusPainted(false);
                 botaoOpcao.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-                botaoOpcao.setFont(new Font(Font.SERIF, Font.PLAIN, 16));
+                botaoOpcao.setFont(new Font(Font.SERIF, Font.PLAIN, 15));
                 botaoOpcao.setEnabled(disponivel);
                 botaoOpcao.addActionListener(event -> {
                     ultimoIndiceErrado = -1;
+                    sincronizarArenaMasmorra(false);
                     estilizarOpcoesQuiz(desafio);
                 });
                 grupoOpcoes.add(botaoOpcao);
@@ -855,13 +1006,13 @@ public final class JanelaJogo extends JFrame {
             caixaDica.setBackground(desafio.isConcluido() ? VERDE_FUNDO : PAINEL_INTERNO);
             caixaDica.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(desafio.isConcluido() ? VERDE_BORDA : new Color(90, 78, 52)),
-                    BorderFactory.createEmptyBorder(12, 14, 12, 14)));
+                    BorderFactory.createEmptyBorder(9, 12, 9, 12)));
             JLabel instrucao = rotulo(
                     desafio.isConcluido()
-                            ? "Leitura concluida! Clique em 'Proximo ->' para avancar na masmorra."
-                            : "Leia o pergaminho acima e clique em 'Concluir Leitura' para receber +"
-                                    + desafio.getRecompensaXp() + " XP.",
-                    15);
+                            ? "<html>Leitura concluida! Clique em <b>Proximo -&gt;</b> para avancar na masmorra.</html>"
+                            : "<html>Leia o pergaminho acima e clique em <b>Concluir Leitura</b> para golpear o chefe (+"
+                                    + desafio.getRecompensaXp() + " XP).</html>",
+                    14);
             instrucao.setForeground(desafio.isConcluido() ? TEXTO : OURO);
             caixaDica.add(instrucao, BorderLayout.CENTER);
             painelOpcoes.add(caixaDica);
@@ -877,7 +1028,7 @@ public final class JanelaJogo extends JFrame {
                         VERDE_BORDA);
             } else {
                 definirFeedback(
-                        "Pronto para tentar! Acertando voce ganha +" + desafio.getRecompensaXp() + " XP.",
+                        "Pronto para atacar! Acertando voce causa dano no chefe e ganha +" + desafio.getRecompensaXp() + " XP.",
                         PAINEL_INTERNO,
                         OURO);
             }
@@ -897,37 +1048,37 @@ public final class JanelaJogo extends JFrame {
             if (concluido && indiceCorreto != null && indiceCorreto == i) {
                 botao.setBackground(VERDE_FUNDO);
                 botao.setForeground(VERDE_BORDA);
-                botao.setFont(new Font(Font.SERIF, Font.BOLD, 16));
+                botao.setFont(new Font(Font.SERIF, Font.BOLD, 15));
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(VERDE_BORDA, 2),
-                        BorderFactory.createEmptyBorder(8, 13, 8, 13)));
+                        BorderFactory.createEmptyBorder(6, 12, 6, 12)));
             } else if (concluido) {
                 botao.setBackground(PAINEL_INTERNO);
                 botao.setForeground(TEXTO_SUAVE);
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(new Color(75, 68, 56)),
-                        BorderFactory.createEmptyBorder(9, 14, 9, 14)));
+                        BorderFactory.createEmptyBorder(7, 13, 7, 13)));
             } else if (i == ultimoIndiceErrado) {
                 botao.setBackground(ERRO_FUNDO);
                 botao.setForeground(TEXTO);
-                botao.setFont(new Font(Font.SERIF, Font.BOLD, 16));
+                botao.setFont(new Font(Font.SERIF, Font.BOLD, 15));
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(ERRO_BORDA, 2),
-                        BorderFactory.createEmptyBorder(8, 13, 8, 13)));
+                        BorderFactory.createEmptyBorder(6, 12, 6, 12)));
             } else if (botao.isSelected()) {
                 botao.setBackground(BOTAO_ATIVO);
                 botao.setForeground(OURO);
-                botao.setFont(new Font(Font.SERIF, Font.BOLD, 16));
+                botao.setFont(new Font(Font.SERIF, Font.BOLD, 15));
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(OURO, 2),
-                        BorderFactory.createEmptyBorder(8, 13, 8, 13)));
+                        BorderFactory.createEmptyBorder(6, 12, 6, 12)));
             } else {
                 botao.setBackground(PAINEL_INTERNO);
                 botao.setForeground(TEXTO);
-                botao.setFont(new Font(Font.SERIF, Font.PLAIN, 16));
+                botao.setFont(new Font(Font.SERIF, Font.PLAIN, 15));
                 botao.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(new Color(95, 82, 58)),
-                        BorderFactory.createEmptyBorder(9, 14, 9, 14)));
+                        BorderFactory.createEmptyBorder(7, 13, 7, 13)));
             }
         }
     }
@@ -936,7 +1087,7 @@ public final class JanelaJogo extends JFrame {
         faixaFeedback.setBackground(fundo);
         faixaFeedback.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(borda, 2),
-                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
         resultadoDesafio.setForeground(TEXTO);
         resultadoDesafio.setText(texto);
     }
@@ -973,26 +1124,28 @@ public final class JanelaJogo extends JFrame {
                 atualizarDesafioSelecionado(false);
                 int novoNivel = personagem.getNivel();
                 boolean despertouOrdem = nivelAnterior < 3 && novoNivel >= 3;
-                boolean ascendeuVeterano = nivelAnterior < 5 && novoNivel >= 5;
-                int totalGlobal = totalDesafiosGlobal();
-                boolean concluiuTudo = totalGlobal > 0 && contarConcluidosGlobal() == totalGlobal;
+                boolean concluiuTudo = jornadaCompleta();
                 boolean masmorraVencida = !masmorras.isEmpty() && masmorras.get(indiceMasmorraAtual).isConcluida();
 
-                String evolucao = novoNivel > nivelAnterior ? " SUBIU PARA O NIVEL " + novoNivel + "!" : "";
-                String avisoMasmorra = masmorraVencida ? " Masmorra concluida!" : "";
-                String textoSucesso = "CORRETO! +" + desafio.getRecompensaXp()
+                sincronizarArenaMasmorra(true);
+                arenaMasmorra.registrarGolpeHeroi(desafio.getRecompensaXp(), masmorraVencida);
+
+                String evolucao = concluiuTudo
+                        ? " NIVEL MAXIMO (" + novoNivel + ") ALCANCADO!"
+                        : (novoNivel > nivelAnterior ? " SUBIU PARA O NIVEL " + novoNivel + "!" : "");
+                String avisoMasmorra = concluiuTudo
+                        ? " CHEFE FINAL DERROTADO! Abrindo Cutscene Final..."
+                        : (masmorraVencida ? " Chefe derrotado e masmorra concluida!" : "");
+                String textoSucesso = "ATAQUE CERTEIRO! +" + desafio.getRecompensaXp()
                         + " XP em " + nomeTrilha(desafio.getTrilha()) + "!" + evolucao + avisoMasmorra;
                 definirFeedback(textoSucesso, VERDE_FUNDO, VERDE_BORDA);
                 mensagem.setText(textoSucesso);
 
-                if (ascendeuVeterano || concluiuTudo || despertouOrdem) {
-                    alternarAba(false);
-                }
-                if (isShowing()) {
-                    String prefixo = arquivos[aparencia.getSelectedIndex()];
-                    if (ascendeuVeterano || concluiuTudo) {
-                        somJogo.tocarVeterano(prefixo);
-                    } else if (despertouOrdem) {
+                String prefixo = arquivos[aparencia.getSelectedIndex()];
+                if (masmorraVencida) {
+                    abrirCutsceneGolpeFinal(despertouOrdem, concluiuTudo);
+                } else if (isShowing()) {
+                    if (despertouOrdem) {
                         somJogo.tocarOrdem(prefixo);
                     } else {
                         somJogo.tocarAcerto(prefixo);
@@ -1001,11 +1154,13 @@ public final class JanelaJogo extends JFrame {
             } else {
                 ultimoIndiceErrado = indiceOpcaoEscolhida;
                 estilizarOpcoesQuiz(desafio);
+                sincronizarArenaMasmorra(true);
+                arenaMasmorra.registrarGolpeMonstro(desafio.getCustoEnergia());
                 if (isShowing()) {
                     somJogo.tocarErro();
                 }
-                String textoErro = "RESPOSTA INCORRETA! -" + desafio.getCustoEnergia()
-                        + " de energia. A alternativa marcada em vermelho esta errada; tente outra!";
+                String textoErro = "O MONSTRO CONTRA-ATACOU! -" + desafio.getCustoEnergia()
+                        + " de energia. A alternativa em vermelho esta incorreta; tente outra!";
                 definirFeedback(textoErro, ERRO_FUNDO, ERRO_BORDA);
                 mensagem.setText(textoErro);
             }
@@ -1017,12 +1172,68 @@ public final class JanelaJogo extends JFrame {
             mensagem.setText(exception.getMessage());
         } catch (EnergiaEsgotadaException exception) {
             atualizarPerfil();
+            if (isShowing()) {
+                somJogo.tocarSemEnergia();
+            }
             definirFeedback(
                     "ENERGIA INSUFICIENTE! Clique em 'Descansar' a esquerda para recuperar 100/100.",
                     ERRO_FUNDO,
                     ERRO_BORDA);
             mensagem.setText(exception.getMessage());
         }
+    }
+
+    private void abrirCutsceneGolpeFinal(boolean tocarOrdemAoFechar, boolean abrirConsagracaoFinalAoFechar) {
+        String prefixo = arquivos[aparencia.getSelectedIndex()];
+        String nomeOrdem = (String) aparencia.getSelectedItem();
+        String nomeHeroi = personagem == null ? "Aventureiro" : personagem.getNome();
+        String nomeMasmorra = masmorras.isEmpty() ? "Masmorra" : masmorras.get(indiceMasmorraAtual).getNome();
+
+        if (isShowing()) {
+            somJogo.tocarFinalizador(prefixo);
+        }
+
+        setGlassPane(cutsceneGolpeFinal);
+        cutsceneGolpeFinal.setBounds(0, 0, getRootPane().getWidth(), getRootPane().getHeight());
+        cutsceneGolpeFinal.exibir(
+                prefixo,
+                nomeOrdem,
+                nomeHeroi,
+                indiceMasmorraAtual,
+                nomeMasmorra,
+                abrirConsagracaoFinalAoFechar,
+                () -> {
+                    if (abrirConsagracaoFinalAoFechar) {
+                        ordensDominadas.add(aparencia.getSelectedIndex());
+                        this.abaDesafiosAtiva = false;
+                        atualizarAbas();
+                        atualizarImagens();
+                        cartoesCentro.show(areaCartoes, "estandarte");
+                        areaCartoes.revalidate();
+                        areaCartoes.repaint();
+
+                        // Se acabou de consagrar TODAS as 6 Ordens (6/6 MAX), revela a Surpresa Secreta do Panteao!
+                        if (ordensDominadas.size() >= arquivos.length && !panteaoJaExibido) {
+                            panteaoJaExibido = true;
+                            abrirCutscenePanteao(() -> {
+                                mensagem.setText("★ GRAO-MESTRE SUPREMO (6/6 ORDENS)! Voce conquistou 100% do CodeQuest! ★");
+                                if (isShowing()) {
+                                    somJogo.iniciarTrilhaFundo(SomJogo.TRILHA_SUPREMO);
+                                    somJogo.tocarVeterano(prefixo);
+                                }
+                            });
+                        } else {
+                            somJogo.definirTrilhaDesejada(SomJogo.TRILHA_SUPREMO);
+                            mensagem.setText("★ JORNADA COMPLETA! Nivel Maximo alcancado — contemple sua Ascensao Suprema! ★");
+                            if (isShowing()) {
+                                somJogo.tocarVeterano(prefixo);
+                            }
+                        }
+                    } else if (tocarOrdemAoFechar && isShowing()) {
+                        somJogo.tocarOrdem(prefixo);
+                    }
+                });
+        getRootPane().validate();
     }
 
     private int obterIndiceOpcaoSelecionada() {
@@ -1039,10 +1250,13 @@ public final class JanelaJogo extends JFrame {
         aparencia.setEnabled(personagem == null);
         aparencia.setVisible(personagem == null);
         ordemFixa.setVisible(personagem != null);
+        botaoTrocarClasse.setVisible(personagem != null && totalDesafiosGlobal() > 0);
         abaDesafios.setEnabled(personagem != null && totalDesafiosGlobal() > 0);
         descansar.setEnabled(personagem != null && personagem.getEnergia() < 100);
         atualizarContadorProgresso();
+        atualizarBotaoTrocarClasse();
         if (personagem == null) {
+            barraXp.setValue(0);
             barraXp.setString("XP: 0 / 100");
             barraEnergia.setValue(100);
             barraEnergia.setString("Energia: 100 / 100");
@@ -1056,10 +1270,18 @@ public final class JanelaJogo extends JFrame {
             case LADINO_FRONTEND -> "Frontend";
             case ARQUIMAGO_FULLSTACK -> "Fullstack";
         };
-        especializacao.setText("Estudos: " + afinidade + " | Nivel " + personagem.getNivel());
-        int progresso = personagem.getExperienciaGeral() % 100;
-        barraXp.setValue(progresso);
-        barraXp.setString("XP: " + progresso + " / 100 | Total: " + personagem.getExperienciaGeral());
+        boolean maxAlcancado = jornadaCompleta();
+        String rotuloNivel = maxAlcancado ? personagem.getNivel() + " MAX" : String.valueOf(personagem.getNivel());
+        especializacao.setText("Estudos: " + afinidade + " | Niv. " + rotuloNivel);
+
+        if (maxAlcancado) {
+            barraXp.setValue(100);
+            barraXp.setString("NIVEL MAX (" + personagem.getExperienciaGeral() + " XP)");
+        } else {
+            int progresso = personagem.getExperienciaGeral() % 100;
+            barraXp.setValue(progresso);
+            barraXp.setString("XP: " + progresso + " / 100 | Total: " + personagem.getExperienciaGeral());
+        }
         experiencia.setText("Backend: " + personagem.getExperienciaBackend()
                 + " | Frontend: " + personagem.getExperienciaFrontend());
         barraEnergia.setValue(personagem.getEnergia());
@@ -1074,22 +1296,25 @@ public final class JanelaJogo extends JFrame {
         ordemFixa.setText(escolhida);
 
         int nivel = personagem == null ? 1 : personagem.getNivel();
-        boolean iniciante = nivel < 3;
-        boolean veterano = nivel >= 5;
         int totalGlobal = totalDesafiosGlobal();
         int concluidosGlobal = contarConcluidosGlobal();
-        boolean concluiuTudo = personagem != null && totalGlobal > 0 && concluidosGlobal == totalGlobal;
+        boolean concluiuTudo = jornadaCompleta();
         boolean restamDesafios = personagem != null && concluidosGlobal < totalGlobal;
+        boolean iniciante = nivel < 3 && !concluiuTudo;
 
+        // No Nivel Maximo (concluiuTudo):
+        // - O icone lateral (avatar) evolui para a arte _action.png emoldurada em ouro!
+        // - O painel central (cena) exibe a nova cena widescreen 16:9 Suprema com efeitos animados!
         String retrato = iniciante ? "aprendiz" : arquivo;
-        avatar.setIcon(carregarImagem(retrato + ".png", 96));
-        cena.setIcon(carregarImagem(veterano ? arquivo + "_action.png" : retrato + ".png", 360));
-        cena.setBorder(veterano
-                ? BorderFactory.createLineBorder(OURO, 2)
-                : BorderFactory.createEmptyBorder());
+        if (concluiuTudo) {
+            avatar.setIcon(carregarImagemEmolduradaOuro(arquivo + "_action.png", 108));
+        } else {
+            avatar.setIcon(carregarImagem(retrato + ".png", 96));
+        }
+        cena.definirEstado(arquivo, retrato, concluiuTudo);
 
-        classe.setText(iniciante ? "Aprendiz de " + escolhida : veterano ? escolhida + " Veterano" : escolhida);
-        fase.setText(iniciante ? "O inicio de uma lenda" : veterano ? "Forjado nas masmorras" : "A jornada ganha forma");
+        classe.setText(concluiuTudo ? escolhida + " Veterano" : (iniciante ? "Aprendiz de " + escolhida : escolhida));
+        fase.setText(concluiuTudo ? "Consagracao Suprema • Nivel Maximo" : (iniciante ? "O inicio de uma lenda" : "A jornada ganha forma"));
 
         if (personagem == null) {
             bannerAscensao.setVisible(false);
@@ -1103,38 +1328,327 @@ public final class JanelaJogo extends JFrame {
         String nomeArquetipo = personagem.getArquetipo().getNome();
 
         if (concluiuTudo) {
-            bannerAscensao.setText("JORNADA COMPLETA (" + concluidosGlobal + "/" + totalGlobal
-                    + ")  •  TODAS AS MASMORRAS CONQUISTADAS");
+            ordensDominadas.add(indiceOrdem);
+            String progressoOrdens = ordensDominadas.size() + "/" + arquivos.length + " ORDENS DOMINADAS";
+            bannerAscensao.setText("★ NIVEL MAXIMO • JORNADA COMPLETA (" + concluidosGlobal + "/" + totalGlobal
+                    + ") • " + progressoOrdens + " ★");
             bannerAscensao.setBackground(VERDE_FUNDO);
             bannerAscensao.setVisible(true);
-        } else if (veterano) {
-            bannerAscensao.setText("ASCENSAO VETERANA ALCANÇADA  •  CIDADELA FULLSTACK DESBLOQUEADA");
-            bannerAscensao.setBackground(BOTAO_ATIVO);
-            bannerAscensao.setVisible(true);
+            tituloEpico.setText(nomeHeroi + ", " + tituloVeterano(indiceOrdem) + "  •  " + nomeArquetipo);
+            descricaoHeroi.setText(historiaVeterana(indiceOrdem, nomeHeroi, nomeArquetipo)
+                    + " Conquistou todas as masmorras da Academia! Use 'Trocar Classe' a esquerda para iniciar e consagrar a proxima Ordem!");
         } else if (!iniciante) {
-            bannerAscensao.setText("ORDEM DESPERTADA (NIVEL " + nivel + ")  •  2a MASMORRA DESBLOQUEADA");
+            bannerAscensao.setText("ORDEM DESPERTADA (NIVEL " + nivel + ")  •  COMPLETE TODAS AS MASMORRAS PARA A ASCENSAO MAXIMA");
             bannerAscensao.setBackground(AVISO_FUNDO);
             bannerAscensao.setVisible(true);
-        } else {
-            bannerAscensao.setVisible(false);
-        }
-
-        if (veterano) {
-            tituloEpico.setText(nomeHeroi + ", " + tituloVeterano(indiceOrdem) + "  •  " + nomeArquetipo);
-            String sufixoFinal = concluiuTudo
-                    ? " Conquistou todas as masmorras da Academia e gravou seu nome na eternidade do CodeQuest!"
-                    : "";
-            descricaoHeroi.setText(historiaVeterana(indiceOrdem, nomeHeroi, nomeArquetipo) + sufixoFinal);
-        } else if (!iniciante) {
-            tituloEpico.setText(nomeHeroi + ", Guardiao Iniciado da Ordem de " + escolhida + "  •  " + nomeArquetipo);
+            tituloEpico.setText(nomeHeroi + ", Guardiao da Ordem de " + escolhida + "  •  " + nomeArquetipo);
             descricaoHeroi.setText(historiaIntermediaria(indiceOrdem, nomeHeroi, nomeArquetipo));
         } else {
+            bannerAscensao.setVisible(false);
             tituloEpico.setText(nomeHeroi + "  •  " + nomeArquetipo + " (Nivel " + nivel + ")");
             descricaoHeroi.setText(nomeHeroi + " deu os primeiros passos como Aprendiz de " + escolhida
-                    + ". Venca a Cripta dos Iniciados (200 XP) para despertar sua Ordem no Nivel 3 e alcance o Nivel 5 (400 XP) para a forma Veterana!");
+                    + ". Venca a Cripta dos Iniciados para despertar sua Ordem no Nivel 3 e conquiste todas as masmorras para alcancar o Nivel Maximo e revelar sua forma lendaria!");
         }
 
         botaoContinuarJornada.setVisible(restamDesafios && !iniciante);
+        atualizarBotaoTrocarClasse();
+    }
+
+    private void atualizarBotaoTrocarClasse() {
+        if (personagem == null) {
+            return;
+        }
+        int concluidos = contarConcluidosGlobal();
+        int total = totalDesafiosGlobal();
+        boolean liberado = total > 0 && concluidos == total;
+        if (liberado) {
+            ordensDominadas.add(aparencia.getSelectedIndex());
+            int qtdDominadas = ordensDominadas.size();
+            botaoTrocarClasse.setEnabled(true);
+            botaoTrocarClasse.setText(qtdDominadas >= arquivos.length
+                    ? "★ 6/6 Classes MAX (Trocar)"
+                    : "★ Trocar Classe (" + qtdDominadas + "/" + arquivos.length + " MAX)");
+            botaoTrocarClasse.setToolTipText("Ordem atual consagrada no Nivel Maximo! Clique para escolher a proxima Ordem.");
+            botaoTrocarClasse.setBackground(VERDE_FUNDO);
+            botaoTrocarClasse.setForeground(OURO);
+            botaoTrocarClasse.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(OURO, 2),
+                    BorderFactory.createEmptyBorder(5, 8, 5, 8)));
+        } else {
+            botaoTrocarClasse.setEnabled(false);
+            botaoTrocarClasse.setText("Trocar Classe [Bloq. " + concluidos + "/" + total + "]");
+            botaoTrocarClasse.setToolTipText("Evolua esta Ordem ate o Nivel Maximo (" + total + "/" + total
+                    + " desafios) para liberar a troca sucessiva de classe!");
+            botaoTrocarClasse.setBackground(PAINEL_INTERNO);
+            botaoTrocarClasse.setForeground(TEXTO_SUAVE);
+            botaoTrocarClasse.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(85, 75, 58), 1),
+                    BorderFactory.createEmptyBorder(6, 9, 6, 9)));
+        }
+    }
+
+    boolean trocarParaOrdem(int novoIndice) {
+        if (personagem == null || !jornadaCompleta()) {
+            return false;
+        }
+        if (novoIndice < 0 || novoIndice >= arquivos.length || novoIndice == aparencia.getSelectedIndex()) {
+            return false;
+        }
+
+        int indiceAnterior = aparencia.getSelectedIndex();
+        ordensDominadas.add(indiceAnterior);
+        progressosSalvos.put(
+                indiceAnterior,
+                new ProgressoOrdem(personagem, masmorras, new HashMap<>(indiceCorretoConhecido)));
+
+        String nomeHeroi = personagem.getNome();
+        trocandoOrdemInternamente = true;
+        try {
+            aparencia.setSelectedIndex(novoIndice);
+        } finally {
+            trocandoOrdemInternamente = false;
+        }
+
+        ProgressoOrdem salvo = progressosSalvos.get(novoIndice);
+        indiceCorretoConhecido.clear();
+        ultimoIndiceErrado = -1;
+        indiceMasmorraAtual = 0;
+
+        if (salvo != null) {
+            this.personagem = salvo.personagem();
+            this.masmorras = salvo.masmorras();
+            this.indiceCorretoConhecido.putAll(salvo.respostasCorretas());
+        } else {
+            this.personagem = new Personagem(nomeHeroi);
+            this.masmorras = modeloMasmorrasBase.stream()
+                    .map(Masmorra::criarCopiaReiniciada)
+                    .toList();
+        }
+
+        construirBotoesMasmorra();
+        carregarListaDesafiosMasmorraAtual(0);
+        this.abaDesafiosAtiva = false;
+        atualizarAbas();
+        atualizarPerfil();
+        sincronizarArenaMasmorra(false);
+        cartoesCentro.show(areaCartoes, "estandarte");
+        areaCartoes.revalidate();
+        areaCartoes.repaint();
+
+        String escolhida = (String) aparencia.getSelectedItem();
+        String prefixo = arquivos[novoIndice];
+        if (jornadaCompleta()) {
+            mensagem.setText("★ Revisitando Ordem consagrada: " + escolhida + " Veterano (" + ordensDominadas.size()
+                    + "/" + arquivos.length + " Ordens no Nivel Maximo)! ★");
+            if (isShowing()) {
+                somJogo.definirTrilhaDesejada(SomJogo.TRILHA_SUPREMO);
+                somJogo.tocarVeterano(prefixo);
+            }
+        } else {
+            mensagem.setText("Nova jornada iniciada como Aprendiz de " + escolhida
+                    + "! Conquiste todas as masmorras para consagra-la e liberar a proxima Classe!");
+            if (isShowing()) {
+                somJogo.definirTrilhaDesejada(SomJogo.TRILHA_SALAO);
+                somJogo.tocarInicio(prefixo);
+            }
+        }
+        return true;
+    }
+
+    private void abrirSeletorTrocaClasse() {
+        if (!jornadaCompleta() || personagem == null) {
+            return;
+        }
+        JDialog dialogo = new JDialog(this, "Salao das Seis Ordens • Trocar de Classe", true);
+        dialogo.setSize(680, 440);
+        dialogo.setLocationRelativeTo(this);
+
+        JPanel raiz = painel(new BorderLayout(12, 12));
+        raiz.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(OURO, 3),
+                BorderFactory.createEmptyBorder(14, 18, 14, 18)));
+
+        JPanel topo = painel(new GridLayout(2, 1, 0, 2));
+        JLabel titulo = rotulo("ORDENS DOMINADAS: " + ordensDominadas.size() + " / " + arquivos.length, 20);
+        titulo.setFont(new Font(Font.SERIF, Font.BOLD, 20));
+        titulo.setForeground(OURO);
+        titulo.setHorizontalAlignment(SwingConstants.CENTER);
+        JLabel subtitulo = rotulo(
+                "Escolha uma nova Ordem para evoluir do Nivel 1 ao Maximo, ou reveja uma Ordem ja consagrada:",
+                14);
+        subtitulo.setForeground(TEXTO_SUAVE);
+        subtitulo.setHorizontalAlignment(SwingConstants.CENTER);
+        topo.add(titulo);
+        topo.add(subtitulo);
+        raiz.add(topo, BorderLayout.NORTH);
+
+        JPanel grade = painel(new GridLayout(2, 3, 10, 10));
+        int atual = aparencia.getSelectedIndex();
+        for (int i = 0; i < arquivos.length; i++) {
+            final int indice = i;
+            String nomeOrdem = aparencia.getItemAt(i);
+            boolean ehAtual = (i == atual);
+            boolean dominada = ordensDominadas.contains(i);
+
+            JButton card = new JButton();
+            card.setLayout(new BorderLayout(0, 6));
+            card.setFocusPainted(false);
+            card.setEnabled(!ehAtual);
+            card.setCursor(Cursor.getPredefinedCursor(ehAtual ? Cursor.DEFAULT_CURSOR : Cursor.HAND_CURSOR));
+            card.setBackground(ehAtual ? BOTAO_ATIVO : (dominada ? VERDE_FUNDO : PAINEL));
+            card.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(dominada ? OURO : new Color(110, 92, 56), dominada ? 2 : 1),
+                    BorderFactory.createEmptyBorder(10, 10, 10, 10)));
+
+            ImageIcon icone = dominada
+                    ? carregarImagemEmolduradaOuro(arquivos[i] + "_action.png", 68)
+                    : carregarImagem(arquivos[i] + ".png", 64);
+            JLabel lblIcone = new JLabel(icone, SwingConstants.CENTER);
+
+            JLabel lblNome = rotulo(nomeOrdem, 16);
+            lblNome.setFont(new Font(Font.SERIF, Font.BOLD, 16));
+            lblNome.setForeground(OURO);
+            lblNome.setHorizontalAlignment(SwingConstants.CENTER);
+
+            String statusTxt = ehAtual
+                    ? "[ORDEM ATUAL]"
+                    : (dominada ? "★ NIVEL MAX (Rever)" : "NOVA JORNADA (Niv. 1)");
+            JLabel lblStatus = rotulo(statusTxt, 12);
+            lblStatus.setFont(new Font(Font.SERIF, Font.BOLD, 12));
+            lblStatus.setForeground(dominada ? VERDE_BORDA : TEXTO);
+            lblStatus.setHorizontalAlignment(SwingConstants.CENTER);
+
+            card.add(lblNome, BorderLayout.NORTH);
+            card.add(lblIcone, BorderLayout.CENTER);
+            card.add(lblStatus, BorderLayout.SOUTH);
+
+            card.addActionListener(event -> {
+                dialogo.dispose();
+                trocarParaOrdem(indice);
+            });
+            grade.add(card);
+        }
+        raiz.add(grade, BorderLayout.CENTER);
+
+        JButton cancelar = new JButton("Fechar");
+        estilizarBotaoSecundario(cancelar);
+        cancelar.addActionListener(event -> dialogo.dispose());
+        JPanel rodape = painel(new BorderLayout(10, 0));
+        if (ordensDominadas.size() >= arquivos.length) {
+            JButton btnPanteao = new JButton("★ Ver Final Secreto: Panteao das 6 Ordens ★");
+            estilizarBotao(btnPanteao);
+            btnPanteao.setBackground(VERDE_FUNDO);
+            btnPanteao.setForeground(OURO);
+            btnPanteao.addActionListener(event -> {
+                dialogo.dispose();
+                abrirCutscenePanteao(null);
+            });
+            rodape.add(btnPanteao, BorderLayout.WEST);
+        }
+        JPanel dir = painel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        dir.add(cancelar);
+        rodape.add(dir, BorderLayout.EAST);
+        raiz.add(rodape, BorderLayout.SOUTH);
+
+        dialogo.setContentPane(raiz);
+        dialogo.setVisible(true);
+    }
+
+    void abrirCutscenePanteao(Runnable aposFechar) {
+        String nomeHeroi = personagem == null ? "Patrick" : personagem.getNome();
+        if (isShowing()) {
+            somJogo.iniciarTrilhaFundo(SomJogo.TRILHA_PANTEAO);
+            somJogo.tocarFanfarraPanteao();
+        }
+        setGlassPane(cutscenePanteao);
+        cutscenePanteao.setBounds(0, 0, getRootPane().getWidth(), getRootPane().getHeight());
+        cutscenePanteao.exibir(nomeHeroi, () -> {
+            if (aposFechar != null) {
+                aposFechar.run();
+            } else if (isShowing()) {
+                sincronizarTrilhaMusicalFundo();
+            }
+        });
+        getRootPane().validate();
+    }
+
+    // Atalhos discretos para demonstracao ao vivo na banca:
+    // - Ctrl+Shift+P: marca as outras 5 Ordens como MAX (5/6), deixando a Ordem atual pronta para fechar o 6/6 ao vivo!
+    // - Ctrl+Shift+F: consagra 6/6 imediatamente e abre o Final Secreto (Panteao + Creditos Finais)!
+    private void configurarAtalhosApresentacao() {
+        int mask = InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK;
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_P, mask), "atalhoPrePanteao");
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_F, mask), "atalhoFinalSecreto");
+
+        getRootPane().getActionMap().put("atalhoPrePanteao", new AbstractAction() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                ativarPrePanteaoCincoOrdens();
+            }
+        });
+        getRootPane().getActionMap().put("atalhoFinalSecreto", new AbstractAction() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                acionarFinalSecretoApresentacao();
+            }
+        });
+    }
+
+    void ativarPrePanteaoCincoOrdens() {
+        int atual = aparencia.getSelectedIndex();
+        for (int i = 0; i < arquivos.length; i++) {
+            if (i != atual) {
+                ordensDominadas.add(i);
+            }
+        }
+        panteaoJaExibido = false;
+        atualizarPerfil();
+        mensagem.setText("Modo Apresentacao: 5/6 Ordens marcadas como dominadas! Conclua a Ordem atual para revelar o Panteao 6/6.");
+    }
+
+    void acionarFinalSecretoApresentacao() {
+        if (personagem == null) {
+            String digitado = nome.getText().isBlank() ? "Patrick" : nome.getText();
+            personagem = new Personagem(digitado);
+        }
+        for (Masmorra m : masmorras) {
+            for (Desafio d : m.getDesafios()) {
+                if (!d.isConcluido()) {
+                    personagem.descansar();
+                    if (d instanceof Leitura) {
+                        d.tentar(personagem, "CONFIRMAR");
+                    } else if (d instanceof Quiz q) {
+                        for (int alt = 1; alt <= q.getAlternativas().size(); alt++) {
+                            personagem.descansar();
+                            if (d.tentar(personagem, String.valueOf(alt))) {
+                                indiceCorretoConhecido.put(d, alt - 1);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < arquivos.length; i++) {
+            ordensDominadas.add(i);
+        }
+        panteaoJaExibido = true;
+        this.abaDesafiosAtiva = false;
+        atualizarAbas();
+        atualizarBotoesMasmorra();
+        atualizarPerfil();
+        sincronizarArenaMasmorra(false);
+        cartoesCentro.show(areaCartoes, "estandarte");
+        areaCartoes.revalidate();
+        areaCartoes.repaint();
+        mensagem.setText("★ GRAO-MESTRE SUPREMO (6/6 ORDENS)! Final Secreto do Panteao desbloqueado! ★");
+        abrirCutscenePanteao(null);
     }
 
     private static String descricaoInicialOrdem(int indiceOrdem) {
@@ -1162,17 +1676,17 @@ public final class JanelaJogo extends JFrame {
     private static String historiaIntermediaria(int indiceOrdem, String nomeHeroi, String arquetipo) {
         return switch (indiceOrdem) {
             case 1 -> nomeHeroi + " deixou o manto de aprendiz e assumiu seu alaude encantado de Bardo! Evoluindo como "
-                    + arquetipo + ", a Torre das Duas Trilhas aguarda sua cancao rumo ao Nivel 5.";
+                    + arquetipo + ", deve derrotar os chefes restantes para alcancar o Nivel Maximo.";
             case 2 -> nomeHeroi + " recebeu a armadura consagrada dos Paladinos! Guiado pelos estudos de "
-                    + arquetipo + ", marcha para a Torre das Duas Trilhas rumo ao Nivel 5.";
+                    + arquetipo + ", marcha pelas masmorras restantes rumo ao Nivel Maximo.";
             case 3 -> nomeHeroi + " empunhou o aco oficial dos Guerreiros da Academia! Fortalecido como "
-                    + arquetipo + ", avanca para a Torre das Duas Trilhas rumo ao Nivel 5.";
+                    + arquetipo + ", avanca contra os chefes das masmorras rumo ao Nivel Maximo.";
             case 4 -> nomeHeroi + " selou os primeiros tomos secretos dos Bruxos! Dominando a trilha de "
-                    + arquetipo + ", adentra a Torre das Duas Trilhas rumo ao Nivel 5.";
+                    + arquetipo + ", enfrenta as masmorras superiores rumo ao Nivel Maximo.";
             case 5 -> nomeHeroi + " despertou as chamas azuis da Ordem dos Feiticeiros! Como "
-                    + arquetipo + ", parte para a Torre das Duas Trilhas rumo ao Nivel 5.";
+                    + arquetipo + ", canaliza seu poder nas masmorras finais rumo ao Nivel Maximo.";
             default -> nomeHeroi + " provou seu valor e conquistou o traje oficial de Aventureiro! Atuando como "
-                    + arquetipo + ", segue para a Torre das Duas Trilhas rumo ao Nivel 5.";
+                    + arquetipo + ", segue para conquistar todas as masmorras rumo ao Nivel Maximo.";
         };
     }
 
@@ -1193,6 +1707,21 @@ public final class JanelaJogo extends JFrame {
                     + " tornou-se o Desbravador Lendario dos Reinos! Com a maestria de " + arquetipo
                     + ", dominou os segredos mais altos da Academia.";
         };
+    }
+
+    private ImageIcon carregarImagemEmolduradaOuro(String arquivo, int tamanho) {
+        ImageIcon base = carregarImagem(arquivo, tamanho - 4);
+        java.awt.image.BufferedImage emoldurada = new java.awt.image.BufferedImage(
+                tamanho, tamanho, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g2 = emoldurada.createGraphics();
+        try {
+            g2.setColor(OURO);
+            g2.fillRect(0, 0, tamanho, tamanho);
+            g2.drawImage(base.getImage(), 2, 2, null);
+        } finally {
+            g2.dispose();
+        }
+        return new ImageIcon(emoldurada);
     }
 
     private ImageIcon carregarImagem(String arquivo, int tamanho) {
@@ -1221,7 +1750,8 @@ public final class JanelaJogo extends JFrame {
         return trilha == Trilha.BACKEND ? "Backend" : "Frontend";
     }
 
-    // Catalogo oficial com 3 Masmorras (10 desafios = 600 XP totais: 300 Backend + 300 Frontend)
+    // Catalogo oficial balanceado com 3 Masmorras (10 desafios = 400 XP: 200 Backend + 200 Frontend)
+    // Garante que o Nivel Maximo (Nivel 5) seja atingido SOMENTE ao concluir o 10o e ultimo desafio!
     private static List<Masmorra> criarMasmorrasPadrao() {
         Masmorra criptaIniciados = new Masmorra(
                 "Cripta dos Iniciados",
@@ -1267,7 +1797,7 @@ public final class JanelaJogo extends JFrame {
                         new Quiz(
                                 "Polimorfismo e @Override",
                                 Trilha.BACKEND,
-                                75,
+                                35,
                                 25,
                                 "Qual anotacao em Java verifica em tempo de compilacao que um metodo esta sobrescrevendo corretamente um metodo da superclasse?",
                                 List.of("@Overload", "@Override", "@Polimorphic", "@Final"),
@@ -1275,7 +1805,7 @@ public final class JanelaJogo extends JFrame {
                         new Quiz(
                                 "Especificidade no CSS",
                                 Trilha.FRONTEND,
-                                75,
+                                35,
                                 25,
                                 "Entre os seletores CSS abaixo, qual possui a MAIOR especificidade ao estilizar um elemento?",
                                 List.of("Seletor de tag (div)", "Seletor de classe (.cartao)", "Seletor de ID (#perfil)", "Seletor universal (*)"),
@@ -1283,20 +1813,20 @@ public final class JanelaJogo extends JFrame {
                         new Leitura(
                                 "Tratamento de Excecoes",
                                 Trilha.BACKEND,
-                                50,
+                                30,
                                 15,
                                 "Excecoes separam o fluxo normal do tratamento de falhas (try-catch). Excecoes de dominio como EnergiaEsgotadaException tornam os erros expressivos e preservam o estado do objeto.")));
 
         Masmorra cidadelaFullstack = new Masmorra(
                 "Cidadela Fullstack",
                 "Dificil",
-                5,
+                4,
                 25,
                 List.of(
                         new Quiz(
                                 "Eventos no JavaScript",
                                 Trilha.FRONTEND,
-                                75,
+                                35,
                                 25,
                                 "Qual metodo padrao do JavaScript registra uma funcao para reagir ao clique de um botao sem sobrescrever outros ouvintes?",
                                 List.of("elemento.onClickNow()", "elemento.addEventListener('click', fn)", "document.listenClick(fn)", "window.trigger('click')"),
@@ -1304,7 +1834,7 @@ public final class JanelaJogo extends JFrame {
                         new Quiz(
                                 "Colecoes Imutaveis Java",
                                 Trilha.BACKEND,
-                                75,
+                                35,
                                 25,
                                 "Qual chamada cria uma copia imutavel de uma lista em Java moderno, lancando excecao caso alguem tente adicionar ou remover itens?",
                                 List.of("new ArrayList<>(lista)", "List.copyOf(lista)", "Arrays.sort(lista)", "lista.clone()"),
@@ -1312,7 +1842,7 @@ public final class JanelaJogo extends JFrame {
                         new Quiz(
                                 "Media Queries CSS",
                                 Trilha.FRONTEND,
-                                50,
+                                30,
                                 20,
                                 "Qual recurso do CSS permite aplicar estilos diferentes conforme a largura da tela do dispositivo (mobile, tablet ou desktop)?",
                                 List.of("@media (max-width: 768px)", "@keyframes resize", "@import screen", "display: responsive"),
@@ -1346,6 +1876,7 @@ public final class JanelaJogo extends JFrame {
     }
 
     private static void estilizarCombo(JComboBox<String> combo) {
+        combo.setFocusable(false);
         combo.setFont(new Font(Font.SERIF, Font.BOLD, 16));
         combo.setBackground(PAINEL);
         combo.setForeground(OURO);
@@ -1421,21 +1952,21 @@ public final class JanelaJogo extends JFrame {
     }
 
     private static void estilizarBotao(JButton botao) {
-        botao.setFont(new Font(Font.SERIF, Font.BOLD, 17));
+        botao.setFont(new Font(Font.SERIF, Font.BOLD, 16));
         botao.setBackground(BOTAO_VINHO);
         botao.setForeground(TEXTO);
         botao.setFocusPainted(false);
         botao.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(OURO), BorderFactory.createEmptyBorder(8, 16, 8, 16)));
+                BorderFactory.createLineBorder(OURO), BorderFactory.createEmptyBorder(7, 16, 7, 16)));
     }
 
     private static void estilizarBotaoSecundario(JButton botao) {
-        botao.setFont(new Font(Font.SERIF, Font.BOLD, 15));
+        botao.setFont(new Font(Font.SERIF, Font.BOLD, 14));
         botao.setBackground(PAINEL_INTERNO);
         botao.setForeground(OURO);
         botao.setFocusPainted(false);
         botao.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(OURO), BorderFactory.createEmptyBorder(8, 14, 8, 14)));
+                BorderFactory.createLineBorder(OURO), BorderFactory.createEmptyBorder(7, 14, 7, 14)));
     }
 
     private static void estilizarBarra(JProgressBar barra) {

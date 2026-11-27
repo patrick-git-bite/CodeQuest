@@ -53,6 +53,11 @@ public class MasmorraTeste {
         verificar(cripta.isConcluida(), "Todos os desafios vencidos concluem a masmorra");
         verificar(heroi.getNivel() == 3, "Heroi alcanca nivel 3 com 200 XP");
 
+        Masmorra copiaReiniciada = cripta.criarCopiaReiniciada();
+        verificar(!copiaReiniciada.isConcluida(), "Copia reiniciada comeca nao concluida");
+        verificar(copiaReiniciada.getQtdDesafiosConcluidos() == 0, "Copia reiniciada zera desafios concluidos");
+        verificar(copiaReiniciada.getDesafios().size() == 2, "Copia reiniciada preserva desafios");
+
         heroi.consumirEnergia(20); // 100 - 20 - 20 - 20 = 40 de energia (< 50 exigidos pela cidadela)
         verificar(heroi.getEnergia() == 40, "Saldo de energia em 40");
         verificar(!cidadela.permissaoEntrada(heroi), "Energia abaixo do minimo bloqueia entrada");

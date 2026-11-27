@@ -114,4 +114,11 @@ public class Masmorra {
     public boolean isConcluida() {
         return !desafios.isEmpty() && desafios.stream().allMatch(Desafio::isConcluido);
     }
+
+    public Masmorra criarCopiaReiniciada() {
+        List<Desafio> copias = desafios.stream()
+                .map(Desafio::criarCopiaReiniciada)
+                .toList();
+        return new Masmorra(nome, dificuldade, nivelMinimo, energiaMinima, copias);
+    }
 }
