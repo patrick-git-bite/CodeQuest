@@ -95,6 +95,7 @@ public class DesafioTeste {
         esperarExcecao(IllegalArgumentException.class, () -> new Leitura("Titulo", Trilha.BACKEND, 10, 0, "Texto"));
         esperarExcecao(IllegalArgumentException.class, () -> new Leitura("Titulo", Trilha.BACKEND, -5, 10, "Texto"));
         esperarExcecao(IllegalArgumentException.class, () -> new Leitura("Titulo", Trilha.BACKEND, 10, -5, "Texto"));
+        esperarExcecao(IllegalArgumentException.class, () -> new Leitura("Titulo", Trilha.BACKEND, 10, 101, "Texto"));
         esperarExcecao(IllegalArgumentException.class, () -> new Leitura("Titulo", Trilha.BACKEND, 10, 10, " "));
         esperarExcecao(IllegalArgumentException.class,
                 () -> new Quiz("Titulo", Trilha.BACKEND, 10, 10, " ", List.of("A", "B"), 0));

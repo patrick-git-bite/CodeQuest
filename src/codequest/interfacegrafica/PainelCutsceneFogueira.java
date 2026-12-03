@@ -4,6 +4,7 @@ import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -16,13 +17,6 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
-import javax.imageio.ImageIO;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -41,7 +35,6 @@ public final class PainelCutsceneFogueira extends JPanel {
     private static final Color LARANJA_BRASA = new Color(235, 118, 46);
     private static final Color BOTAO_BRASA = new Color(128, 56, 36);
 
-    private transient final Map<String, BufferedImage> cacheCenas = new HashMap<>();
     private final JButton botaoAcao = new JButton("Aticar a Fogueira [Segure Espaco / Clique 3x]");
     private final JButton botaoSair = new JButton("Voltar");
 
@@ -317,28 +310,7 @@ public final class PainelCutsceneFogueira extends JPanel {
     }
 
     private BufferedImage obterCenaFogueira() {
-        if (cacheCenas.containsKey(retratoArquivo)) {
-            return cacheCenas.get(retratoArquivo);
-        }
-        String nomeArq = retratoArquivo + "_fogueira.png";
-        try {
-            URL recurso = getClass().getResource("/fogueira/" + nomeArq);
-            if (recurso == null) {
-                Path local = Path.of("resources", "fogueira", nomeArq);
-                if (Files.exists(local)) {
-                    recurso = local.toUri().toURL();
-                }
-            }
-            if (recurso != null) {
-                BufferedImage img = ImageIO.read(recurso);
-                if (img != null) {
-                    cacheCenas.put(retratoArquivo, img);
-                    return img;
-                }
-            }
-        } catch (IOException ignored) {
-        }
-        return null;
+        return RecursosUi.carregarImagem("fogueira", retratoArquivo + "_fogueira.png");
     }
 
     @Override
@@ -359,14 +331,9 @@ public final class PainelCutsceneFogueira extends JPanel {
             g2.setColor(new Color(8, 11, 18, 240));
             g2.fillRect(0, 0, largura, altura);
 
-            int maxW = Math.min(1000, largura - 84);
-            int maxH = altura - 210;
-            int imgW = maxW;
-            int imgH = (imgW * 9) / 16;
-            if (imgH > maxH) {
-                imgH = maxH;
-                imgW = (imgH * 16) / 9;
-            }
+            Dimension area = RecursosUi.calcularArea16Por9(Math.min(1000, largura - 84), altura - 210);
+            int imgW = area.width;
+            int imgH = area.height;
             int imgX = (largura - imgW) / 2;
             int imgY = Math.max(66, (altura - imgH) / 2 - 22);
 

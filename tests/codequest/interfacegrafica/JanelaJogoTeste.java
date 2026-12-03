@@ -42,6 +42,26 @@ public class JanelaJogoTeste {
             for (String trilha : trilhas) {
                 verificar(testeAudio.carregouPcmValido(trilha), "PCM valido carregado para " + trilha);
             }
+            // Regressao: tocar efeito apos locucao com ducking deve limpar o estado de destaque de voz
+            testeAudio.simularDestaqueVozParaTeste();
+            testeAudio.tocar("hit_erro.wav");
+            verificar(!testeAudio.isEmDestaqueVoz(), "Efeito sonoro limpa audio ducking mesmo sem processo pw-play");
+
+            // Valida enum OrdemHeroi e utilitario RecursosUi (cache de imagens, proporcao 16:9 e nomes de chefes)
+            verificar(OrdemHeroi.values().length == 6, "Seis ordens de heroi cadastradas");
+            verificar(OrdemHeroi.porIndice(-1) == OrdemHeroi.AVENTUREIRO, "Indice negativo faz fallback para Aventureiro");
+            verificar(OrdemHeroi.porArquivo("warlock") == OrdemHeroi.BRUXO, "Busca de ordem por arquivo");
+            verificar(OrdemHeroi.porArquivo("inexistente") == OrdemHeroi.AVENTUREIRO, "Arquivo desconhecido faz fallback");
+            verificar("Guardiao Esqueleto".equals(RecursosUi.nomeBoss(0)), "Nome do Boss 1");
+            verificar("Soberano Abissal".equals(RecursosUi.nomeBoss(2)), "Nome do Boss 3");
+            var area16x9 = RecursosUi.calcularArea16Por9(800, 600);
+            verificar(area16x9.width == 800 && area16x9.height == 450, "Proporcao 16:9 limitada pela largura");
+            var areaLimitadaAltura = RecursosUi.calcularArea16Por9(1200, 360);
+            verificar(areaLimitadaAltura.width == 640 && areaLimitadaAltura.height == 360, "Proporcao 16:9 limitada pela altura");
+            var img1 = RecursosUi.carregarImagemObrigatoria("avatares", "aprendiz.png");
+            var img2 = RecursosUi.carregarImagemObrigatoria("avatares", "aprendiz.png");
+            verificar(img1 == img2, "RecursosUi reutiliza imagem em cache sem reler do disco");
+
             if (testeAudio.possuiSaidaAudioDisponivel()) {
                 testeAudio.iniciarTrilhaSalao(false);
                 Thread.sleep(220);

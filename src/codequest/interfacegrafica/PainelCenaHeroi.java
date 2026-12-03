@@ -9,13 +9,6 @@ import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
-import javax.imageio.ImageIO;
 import javax.swing.JPanel;
 import javax.swing.Timer;
 
@@ -25,7 +18,6 @@ public final class PainelCenaHeroi extends JPanel {
     private static final Color FUNDO = new Color(25, 29, 27);
     private static final Color OURO = new Color(214, 178, 96);
 
-    private transient final Map<String, BufferedImage> cacheImagens = new HashMap<>();
     private String classeArquivo = "aprendiz";
     private String retratoArquivo = "aprendiz";
     private boolean modoSupremo;
@@ -44,11 +36,7 @@ public final class PainelCenaHeroi extends JPanel {
         this.retratoArquivo = retratoArquivo == null ? "aprendiz" : retratoArquivo;
         this.modoSupremo = modoSupremo;
 
-        if (modoSupremo) {
-            iniciarAnimacao();
-        } else {
-            iniciarAnimacao(); // Mantem poeira dourada/tochas suaves tambem no Grande Salao!
-        }
+        iniciarAnimacao();
         repaint();
     }
 
@@ -85,58 +73,16 @@ public final class PainelCenaHeroi extends JPanel {
     }
 
     private BufferedImage carregarAvatar(String nomeBase) {
-        String chave = "av:" + nomeBase;
-        if (cacheImagens.containsKey(chave)) {
-            return cacheImagens.get(chave);
-        }
-        BufferedImage img = lerArquivo("avatares", nomeBase + ".png");
-        if (img != null) {
-            cacheImagens.put(chave, img);
-        }
-        return img;
+        return RecursosUi.carregarImagem("avatares", nomeBase + ".png");
     }
 
     private BufferedImage carregarSupremo(String nomeClasse) {
-        String chave = "sup:" + nomeClasse;
-        if (cacheImagens.containsKey(chave)) {
-            return cacheImagens.get(chave);
-        }
-        BufferedImage img = lerArquivo("ascensao", nomeClasse + "_supremo.png");
-        if (img == null) {
-            img = lerArquivo("avatares", nomeClasse + "_action.png");
-        }
-        if (img != null) {
-            cacheImagens.put(chave, img);
-        }
-        return img;
-    }
-
-    private BufferedImage lerArquivo(String pasta, String arquivo) {
-        try {
-            URL recurso = getClass().getResource("/" + pasta + "/" + arquivo);
-            if (recurso == null) {
-                Path local = Path.of("resources", pasta, arquivo);
-                if (Files.exists(local)) {
-                    recurso = local.toUri().toURL();
-                }
-            }
-            if (recurso != null) {
-                return ImageIO.read(recurso);
-            }
-        } catch (IOException ignored) {
-        }
-        return null;
+        BufferedImage img = RecursosUi.carregarImagem("ascensao", nomeClasse + "_supremo.png");
+        return img != null ? img : RecursosUi.carregarImagem("avatares", nomeClasse + "_action.png");
     }
 
     private Color corTemaClasse() {
-        return switch (classeArquivo) {
-            case "bardo" -> new Color(82, 228, 152);
-            case "paladino" -> new Color(255, 218, 96);
-            case "guerreiro" -> new Color(255, 112, 54);
-            case "warlock" -> new Color(192, 88, 255);
-            case "sorcerer" -> new Color(64, 222, 255);
-            default -> new Color(242, 188, 78);
-        };
+        return OrdemHeroi.porArquivo(classeArquivo).getCorTema();
     }
 
     @Override
@@ -167,18 +113,8 @@ public final class PainelCenaHeroi extends JPanel {
     }
 
     private BufferedImage carregarCenarioSalao() {
-        String chave = "bg:salao_heroi";
-        if (cacheImagens.containsKey(chave)) {
-            return cacheImagens.get(chave);
-        }
-        BufferedImage img = lerArquivo("masmorras", "salao_heroi.png");
-        if (img == null) {
-            img = lerArquivo("masmorras", "masmorra_1.png");
-        }
-        if (img != null) {
-            cacheImagens.put(chave, img);
-        }
-        return img;
+        BufferedImage img = RecursosUi.carregarImagem("masmorras", "salao_heroi.png");
+        return img != null ? img : RecursosUi.carregarImagem("masmorras", "masmorra_1.png");
     }
 
     private void desenharRetratoSalao(Graphics2D g2, int largura, int altura) {
@@ -188,15 +124,9 @@ public final class PainelCenaHeroi extends JPanel {
         }
         Color corClasse = corTemaClasse();
 
-        // Calcula o maior retangulo 16:9 centralizado (igual ao modo Supremo!) para que todos tenham cenario de fundo!
-        int dispW = largura - 24;
-        int dispH = altura - 14;
-        int drawW = dispW;
-        int drawH = (drawW * 9) / 16;
-        if (drawH > dispH) {
-            drawH = dispH;
-            drawW = (drawH * 16) / 9;
-        }
+        Dimension area = RecursosUi.calcularArea16Por9(largura - 24, altura - 14);
+        int drawW = area.width;
+        int drawH = area.height;
         int drawX = (largura - drawW) / 2;
         int drawY = (altura - drawH) / 2;
 
@@ -267,15 +197,9 @@ public final class PainelCenaHeroi extends JPanel {
             g2.fillPolygon(new Polygon(new int[] {cx, x1, x2}, new int[] {cy, y1, y2}, 3));
         }
 
-        // Calcula o maior retangulo 16:9 possivel dentro do espaco central disponivel!
-        int dispW = largura - 24;
-        int dispH = altura - 14;
-        int drawW = dispW;
-        int drawH = (drawW * 9) / 16;
-        if (drawH > dispH) {
-            drawH = dispH;
-            drawW = (drawH * 16) / 9;
-        }
+        Dimension area = RecursosUi.calcularArea16Por9(largura - 24, altura - 14);
+        int drawW = area.width;
+        int drawH = area.height;
         int drawX = (largura - drawW) / 2;
         int drawY = (altura - drawH) / 2;
 

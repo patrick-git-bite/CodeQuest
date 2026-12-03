@@ -17,8 +17,8 @@ public abstract class Desafio {
             throw new IllegalArgumentException("Trilha é obrigatório");
         }
 
-        if (recompensaXp <= 0 || custoEnergia <= 0) {
-            throw new IllegalArgumentException("Recompensa e custo de energia devem ser valores positivos");
+        if (recompensaXp <= 0 || custoEnergia <= 0 || custoEnergia > 100) {
+            throw new IllegalArgumentException("Recompensa deve ser positiva e custo de energia entre 1 e 100");
         }
 
         this.tituloDesafio = tituloDesafio.trim();

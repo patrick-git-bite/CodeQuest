@@ -15,13 +15,8 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 import javax.swing.Timer;
@@ -43,15 +38,10 @@ public final class PainelArenaMasmorra extends JPanel {
     private static final Color VERMELHO_HP = new Color(188, 44, 42);
     private static final Color VERMELHO_CLARO = new Color(245, 96, 82);
 
-    private static final String[] NOMES_BOSS = {
-        "Guardiao Esqueleto",
-        "Golem Arcano",
-        "Soberano Abissal"
-    };
-
     private transient final BufferedImage[] cenariosMasmorra = new BufferedImage[3];
     private transient final BufferedImage[] spritesBoss = new BufferedImage[3];
     private transient final Map<String, BufferedImage> spritesHeroi = new HashMap<>();
+    private transient final Map<String, BufferedImage> cacheTingidos = new HashMap<>();
 
     private EstadoCombate estado = EstadoCombate.EXPLORANDO;
     private int indiceMasmorra;
@@ -186,34 +176,12 @@ public final class PainelArenaMasmorra extends JPanel {
 
     private void carregarRecursos() {
         for (int i = 0; i < 3; i++) {
-            cenariosMasmorra[i] = lerImagem("masmorras", "masmorra_" + (i + 1) + ".png");
-            spritesBoss[i] = lerImagem("masmorras", "boss_" + (i + 1) + ".png");
+            cenariosMasmorra[i] = RecursosUi.carregarImagemObrigatoria("masmorras", "masmorra_" + (i + 1) + ".png");
+            spritesBoss[i] = RecursosUi.carregarImagemObrigatoria("masmorras", "boss_" + (i + 1) + ".png");
         }
-        String[] herois = {"aprendiz", "bardo", "paladino", "guerreiro", "warlock", "sorcerer"};
-        for (String h : herois) {
-            spritesHeroi.put(h, lerImagem("avatares", h + ".png"));
-        }
-    }
-
-    private BufferedImage lerImagem(String pasta, String arquivo) {
-        try {
-            URL recurso = getClass().getResource("/" + pasta + "/" + arquivo);
-            if (recurso == null) {
-                Path caminhoLocal = Path.of("resources", pasta, arquivo);
-                if (Files.exists(caminhoLocal)) {
-                    recurso = caminhoLocal.toUri().toURL();
-                }
-            }
-            if (recurso == null) {
-                throw new IllegalStateException("Imagem nao encontrada: " + pasta + "/" + arquivo);
-            }
-            BufferedImage img = ImageIO.read(recurso);
-            if (img == null) {
-                throw new IOException("Imagem invalida: " + arquivo);
-            }
-            return img;
-        } catch (IOException exception) {
-            throw new IllegalStateException("Falha ao carregar " + pasta + "/" + arquivo, exception);
+        for (OrdemHeroi ordem : OrdemHeroi.values()) {
+            String h = ordem.getArquivo();
+            spritesHeroi.put(h, RecursosUi.carregarImagemObrigatoria("avatares", h + ".png"));
         }
     }
 
@@ -328,17 +296,14 @@ public final class PainelArenaMasmorra extends JPanel {
 
             // Efeitos visuais pixel-art corpo-a-corpo / magia de impacto / vitoria
             if (estado == EstadoCombate.HEROI_ATACANDO && quadroAnimacao >= 2) {
-                desenharGolpeClasse(g2, heroiX + tamHeroi - 10, heroiY + tamHeroi / 2,
-                        bossX + tamBoss / 2, bossY + tamBoss / 2, prog);
+                desenharGolpeClasse(g2, bossX + tamBoss / 2, bossY + tamBoss / 2, prog);
                 desenharTextoFlutuante(g2, textoImpacto, bossX + tamBoss / 2, bossY + 12, new Color(255, 222, 98));
             } else if (estado == EstadoCombate.MONSTRO_ATACANDO && quadroAnimacao >= 2) {
-                desenharGolpeMonstro(g2, bossX + 10, bossY + tamBoss / 2,
-                        heroiX + tamHeroi / 2, heroiY + tamHeroi / 2);
+                desenharGolpeMonstro(g2, heroiX + tamHeroi / 2, heroiY + tamHeroi / 2);
                 desenharTextoFlutuante(g2, textoImpacto, heroiX + tamHeroi / 2, heroiY + 12, VERMELHO_CLARO);
             } else if (estado == EstadoCombate.BOSS_DERROTADO) {
                 if (quadroAnimacao < 8) {
-                    desenharGolpeClasse(g2, heroiX + tamHeroi - 10, heroiY + tamHeroi / 2,
-                            bossX + tamBoss / 2, bossY + tamBoss / 2, 1.0f);
+                    desenharGolpeClasse(g2, bossX + tamBoss / 2, bossY + tamBoss / 2, 1.0f);
                 } else {
                     desenharParticulasVitoria(g2, heroiX, heroiY, tamHeroi);
                 }
@@ -391,35 +356,10 @@ public final class PainelArenaMasmorra extends JPanel {
         desenharTextoFlutuante(g2, "DERROTADO!", bossX + tamBoss / 2, chaoY - 66, VERDE_BORDA);
     }
 
-    private void desenharGolpeClasse(Graphics2D g2, int x1, int y1, int x2, int y2, float prog) {
-        Color corPrincipal;
-        Color corBrilho;
-        switch (classeArquivo) {
-            case "bardo" -> {
-                corPrincipal = new Color(82, 228, 152);
-                corBrilho = new Color(255, 232, 132);
-            }
-            case "paladino" -> {
-                corPrincipal = new Color(255, 214, 92);
-                corBrilho = new Color(255, 250, 210);
-            }
-            case "guerreiro" -> {
-                corPrincipal = new Color(255, 112, 52);
-                corBrilho = new Color(255, 230, 140);
-            }
-            case "warlock" -> {
-                corPrincipal = new Color(186, 85, 255);
-                corBrilho = new Color(242, 190, 255);
-            }
-            case "sorcerer" -> {
-                corPrincipal = new Color(64, 220, 255);
-                corBrilho = new Color(220, 252, 255);
-            }
-            default -> {
-                corPrincipal = new Color(235, 182, 78);
-                corBrilho = new Color(255, 244, 196);
-            }
-        }
+    private void desenharGolpeClasse(Graphics2D g2, int x2, int y2, float prog) {
+        OrdemHeroi ordem = OrdemHeroi.porArquivo(classeArquivo);
+        Color corPrincipal = ordem.getCorTema();
+        Color corBrilho = ordem.getCorBrilho();
 
         Graphics2D fx = (Graphics2D) g2.create();
         try {
@@ -450,7 +390,7 @@ public final class PainelArenaMasmorra extends JPanel {
         }
     }
 
-    private void desenharGolpeMonstro(Graphics2D g2, int xBoss, int yBoss, int xHeroi, int yHeroi) {
+    private void desenharGolpeMonstro(Graphics2D g2, int xHeroi, int yHeroi) {
         Graphics2D fx = (Graphics2D) g2.create();
         try {
             Color garra = new Color(255, 165, 130);
@@ -516,7 +456,7 @@ public final class PainelArenaMasmorra extends JPanel {
         g2.drawString(rotuloHeroi, 19, 24);
 
         // Placa + Barra de HP do Boss (direita)
-        String nomeBoss = NOMES_BOSS[indiceMasmorra % NOMES_BOSS.length];
+        String nomeBoss = RecursosUi.nomeBoss(indiceMasmorra);
         String txtHp = hpRestante == 0 ? "DERROTADO (0/" + hpTotal + ")" : "HP " + hpRestante + "/" + hpTotal;
         String rotuloBoss = nomeBoss + "  [" + txtHp + "]";
         int wTextoBoss = fm.stringWidth(rotuloBoss);
@@ -551,14 +491,15 @@ public final class PainelArenaMasmorra extends JPanel {
         String legenda;
         Color corBorda;
         Color corTexto;
+        String nomeBoss = RecursosUi.nomeBoss(indiceMasmorra);
         switch (estado) {
             case HEROI_ATACANDO -> {
-                legenda = "ATAQUE CERTEIRO! " + nomeHeroi + " atingiu " + NOMES_BOSS[indiceMasmorra % 3] + "!";
+                legenda = "ATAQUE CERTEIRO! " + nomeHeroi + " atingiu " + nomeBoss + "!";
                 corBorda = VERDE_BORDA;
                 corTexto = VERDE_BORDA;
             }
             case MONSTRO_ATACANDO -> {
-                legenda = "CONTRA-ATAQUE! " + NOMES_BOSS[indiceMasmorra % 3] + " golpeou " + nomeHeroi + "!";
+                legenda = "CONTRA-ATAQUE! " + nomeBoss + " golpeou " + nomeHeroi + "!";
                 corBorda = VERMELHO_CLARO;
                 corTexto = VERMELHO_CLARO;
             }
@@ -568,7 +509,7 @@ public final class PainelArenaMasmorra extends JPanel {
                 corTexto = OURO;
             }
             default -> {
-                legenda = nomeMasmorra + "  •  Acerte o desafio abaixo para golpear " + NOMES_BOSS[indiceMasmorra % 3] + "!";
+                legenda = nomeMasmorra + "  •  Acerte o desafio abaixo para golpear " + nomeBoss + "!";
                 corBorda = new Color(135, 112, 66);
                 corTexto = TEXTO;
             }
@@ -589,9 +530,14 @@ public final class PainelArenaMasmorra extends JPanel {
         g2.drawString(legenda, tx, y + 14);
     }
 
-    private static BufferedImage criarSpriteTingido(BufferedImage origem, Color cor, float intensidade) {
+    private BufferedImage criarSpriteTingido(BufferedImage origem, Color cor, float intensidade) {
         if (origem == null) {
             return null;
+        }
+        String chave = System.identityHashCode(origem) + ":" + cor.getRGB() + ":" + Math.round(intensidade * 100);
+        BufferedImage emCache = cacheTingidos.get(chave);
+        if (emCache != null) {
+            return emCache;
         }
         int w = origem.getWidth();
         int h = origem.getHeight();
@@ -616,6 +562,7 @@ public final class PainelArenaMasmorra extends JPanel {
                 copia.setRGB(x, y, (a << 24) | (nr << 16) | (ng << 8) | nb);
             }
         }
+        cacheTingidos.put(chave, copia);
         return copia;
     }
 }

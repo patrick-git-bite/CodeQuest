@@ -4,6 +4,7 @@ import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -16,11 +17,6 @@ import java.awt.Shape;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import javax.imageio.ImageIO;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -38,7 +34,6 @@ public final class PainelCutscenePanteao extends JPanel {
     private static final Color VERDE_BORDA = new Color(104, 214, 150);
     private static final Color BOTAO_REAL = new Color(98, 42, 42);
 
-    private transient BufferedImage imagemPanteao;
     private final JButton botaoFechar = new JButton("Voltar ao Salao Lendario ->");
 
     private String nomeHeroi = "Aventureiro";
@@ -129,23 +124,7 @@ public final class PainelCutscenePanteao extends JPanel {
     }
 
     private BufferedImage carregarImagemPanteao() {
-        if (imagemPanteao != null) {
-            return imagemPanteao;
-        }
-        try {
-            URL recurso = getClass().getResource("/ascensao/panteao_seis_ordens.png");
-            if (recurso == null) {
-                Path local = Path.of("resources", "ascensao", "panteao_seis_ordens.png");
-                if (Files.exists(local)) {
-                    recurso = local.toUri().toURL();
-                }
-            }
-            if (recurso != null) {
-                imagemPanteao = ImageIO.read(recurso);
-            }
-        } catch (IOException ignored) {
-        }
-        return imagemPanteao;
+        return RecursosUi.carregarImagem("ascensao", "panteao_seis_ordens.png");
     }
 
     @Override
@@ -196,14 +175,9 @@ public final class PainelCutscenePanteao extends JPanel {
 
             // Cena 16:9 dos 6 Herois Unidos na metade superior/central
             int creditosH = Math.max(155, Math.min(205, altura / 4));
-            int maxImgH = altura - creditosH - 135;
-            int maxImgW = Math.min(980, largura - 84);
-            int imgW = maxImgW;
-            int imgH = (imgW * 9) / 16;
-            if (imgH > maxImgH) {
-                imgH = Math.max(180, maxImgH);
-                imgW = (imgH * 16) / 9;
-            }
+            Dimension area = RecursosUi.calcularArea16Por9(Math.min(980, largura - 84), Math.max(180, altura - creditosH - 135));
+            int imgW = area.width;
+            int imgH = area.height;
             int imgX = (largura - imgW) / 2;
             int imgY = 64;
 

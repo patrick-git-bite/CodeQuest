@@ -16,17 +16,12 @@ import java.awt.event.ActionEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
-import java.io.IOException;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import javax.imageio.ImageIO;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
@@ -54,6 +49,7 @@ import javax.swing.SwingConstants;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 import javax.swing.plaf.basic.BasicProgressBarUI;
 import javax.swing.plaf.basic.BasicScrollBarUI;
+import codequest.dominio.CatalogoMasmorras;
 import codequest.dominio.Desafio;
 import codequest.dominio.EnergiaEsgotadaException;
 import codequest.dominio.Leitura;
@@ -80,9 +76,7 @@ public final class JanelaJogo extends JFrame {
     private static final Color ERRO_BORDA = new Color(228, 112, 98);
     private static final Color AVISO_FUNDO = new Color(76, 60, 28);
 
-    private final String[] arquivos = {"aprendiz", "bardo", "paladino", "guerreiro", "warlock", "sorcerer"};
-    private final JComboBox<String> aparencia = new JComboBox<>(
-            new String[] {"Aventureiro", "Bardo", "Paladino", "Guerreiro", "Bruxo", "Feiticeiro"});
+    private final JComboBox<String> aparencia = new JComboBox<>(OrdemHeroi.nomes());
     private final JTextField nome = new JTextField(16);
     private final JLabel avatar = new JLabel("", SwingConstants.CENTER);
     private final PainelCenaHeroi cena = new PainelCenaHeroi();
@@ -153,19 +147,15 @@ public final class JanelaJogo extends JFrame {
     private int ultimoIndiceErrado = -1;
 
     public JanelaJogo() {
-        this(criarMasmorrasPadrao(), null);
+        this(CatalogoMasmorras.criarMasmorrasPadrao(), null);
     }
 
     public JanelaJogo(Personagem personagem) {
-        this(criarMasmorrasPadrao(), personagem);
+        this(CatalogoMasmorras.criarMasmorrasPadrao(), personagem);
     }
 
     public JanelaJogo(Personagem personagem, List<Desafio> desafios) {
         this(embrulharEmMasmorraUnica(desafios), personagem);
-    }
-
-    public static JanelaJogo comMasmorras(Personagem personagem, List<Masmorra> masmorras) {
-        return new JanelaJogo(masmorras, personagem);
     }
 
     private JanelaJogo(List<Masmorra> masmorras, Personagem personagem) {
@@ -648,9 +638,9 @@ public final class JanelaJogo extends JFrame {
     }
 
     private void sincronizarArenaMasmorra(boolean manterEstadoCombateRecente) {
-        int idxOrdem = aparencia.getSelectedIndex();
-        String arquivoClasse = arquivos[idxOrdem];
-        String nomeOrdem = (String) aparencia.getSelectedItem();
+        OrdemHeroi ordem = ordemAtual();
+        String arquivoClasse = ordem.getArquivo();
+        String nomeOrdem = ordem.getNome();
         int nivel = personagem == null ? 1 : personagem.getNivel();
         String retrato = nivel < 3 ? "aprendiz" : arquivoClasse;
         String nomeHeroi = personagem == null ? "Aventureiro" : personagem.getNome();
@@ -761,7 +751,7 @@ public final class JanelaJogo extends JFrame {
             atualizarDesafioSelecionado(true);
             if (isShowing()) {
                 somJogo.definirTrilhaDesejada(SomJogo.TRILHA_SALAO);
-                somJogo.tocarInicio(arquivos[aparencia.getSelectedIndex()]);
+                somJogo.tocarInicio(ordemAtual().getArquivo());
             }
             mensagem.setText("Personagem criado! Abra 'Masmorras & Desafios' no topo para iniciar sua jornada.");
         } catch (IllegalArgumentException exception) {
@@ -770,7 +760,7 @@ public final class JanelaJogo extends JFrame {
     }
 
     private void tocarTemaAtual() {
-        String prefixo = arquivos[aparencia.getSelectedIndex()];
+        String prefixo = ordemAtual().getArquivo();
         if (personagem == null) {
             somJogo.tocarPrevia(prefixo);
             return;
@@ -793,10 +783,10 @@ public final class JanelaJogo extends JFrame {
             concluirRecuperacaoEnergia();
             return;
         }
-        int indiceOrdem = aparencia.getSelectedIndex();
-        String arquivoClasse = arquivos[indiceOrdem];
+        OrdemHeroi ordem = ordemAtual();
+        String arquivoClasse = ordem.getArquivo();
         String retratoFogueira = (personagem.getNivel() < 3 && !jornadaCompleta()) ? "aprendiz" : arquivoClasse;
-        String nomeOrdem = (String) aparencia.getSelectedItem();
+        String nomeOrdem = ordem.getNome();
 
         somJogo.iniciarAmbienteFogueira();
         setGlassPane(cutsceneFogueira);
@@ -1141,7 +1131,7 @@ public final class JanelaJogo extends JFrame {
                 definirFeedback(textoSucesso, VERDE_FUNDO, VERDE_BORDA);
                 mensagem.setText(textoSucesso);
 
-                String prefixo = arquivos[aparencia.getSelectedIndex()];
+                String prefixo = ordemAtual().getArquivo();
                 if (masmorraVencida) {
                     abrirCutsceneGolpeFinal(despertouOrdem, concluiuTudo);
                 } else if (isShowing()) {
@@ -1184,8 +1174,9 @@ public final class JanelaJogo extends JFrame {
     }
 
     private void abrirCutsceneGolpeFinal(boolean tocarOrdemAoFechar, boolean abrirConsagracaoFinalAoFechar) {
-        String prefixo = arquivos[aparencia.getSelectedIndex()];
-        String nomeOrdem = (String) aparencia.getSelectedItem();
+        OrdemHeroi ordem = ordemAtual();
+        String prefixo = ordem.getArquivo();
+        String nomeOrdem = ordem.getNome();
         String nomeHeroi = personagem == null ? "Aventureiro" : personagem.getNome();
         String nomeMasmorra = masmorras.isEmpty() ? "Masmorra" : masmorras.get(indiceMasmorraAtual).getNome();
 
@@ -1213,7 +1204,7 @@ public final class JanelaJogo extends JFrame {
                         areaCartoes.repaint();
 
                         // Se acabou de consagrar TODAS as 6 Ordens (6/6 MAX), revela a Surpresa Secreta do Panteao!
-                        if (ordensDominadas.size() >= arquivos.length && !panteaoJaExibido) {
+                        if (ordensDominadas.size() >= OrdemHeroi.values().length && !panteaoJaExibido) {
                             panteaoJaExibido = true;
                             abrirCutscenePanteao(() -> {
                                 mensagem.setText("★ GRAO-MESTRE SUPREMO (6/6 ORDENS)! Voce conquistou 100% do CodeQuest! ★");
@@ -1291,8 +1282,9 @@ public final class JanelaJogo extends JFrame {
 
     private void atualizarImagens() {
         int indiceOrdem = aparencia.getSelectedIndex();
-        String arquivo = arquivos[indiceOrdem];
-        String escolhida = (String) aparencia.getSelectedItem();
+        OrdemHeroi ordem = ordemAtual();
+        String arquivo = ordem.getArquivo();
+        String escolhida = ordem.getNome();
         ordemFixa.setText(escolhida);
 
         int nivel = personagem == null ? 1 : personagem.getNivel();
@@ -1319,7 +1311,7 @@ public final class JanelaJogo extends JFrame {
         if (personagem == null) {
             bannerAscensao.setVisible(false);
             tituloEpico.setText("Escolha sua Ordem e inicie sua cronica na Academia");
-            descricaoHeroi.setText(descricaoInicialOrdem(indiceOrdem));
+            descricaoHeroi.setText(ordem.getDescricaoInicial());
             botaoContinuarJornada.setVisible(false);
             return;
         }
@@ -1329,20 +1321,20 @@ public final class JanelaJogo extends JFrame {
 
         if (concluiuTudo) {
             ordensDominadas.add(indiceOrdem);
-            String progressoOrdens = ordensDominadas.size() + "/" + arquivos.length + " ORDENS DOMINADAS";
+            String progressoOrdens = ordensDominadas.size() + "/" + OrdemHeroi.values().length + " ORDENS DOMINADAS";
             bannerAscensao.setText("★ NIVEL MAXIMO • JORNADA COMPLETA (" + concluidosGlobal + "/" + totalGlobal
                     + ") • " + progressoOrdens + " ★");
             bannerAscensao.setBackground(VERDE_FUNDO);
             bannerAscensao.setVisible(true);
-            tituloEpico.setText(nomeHeroi + ", " + tituloVeterano(indiceOrdem) + "  •  " + nomeArquetipo);
-            descricaoHeroi.setText(historiaVeterana(indiceOrdem, nomeHeroi, nomeArquetipo)
+            tituloEpico.setText(nomeHeroi + ", " + ordem.getTituloVeterano() + "  •  " + nomeArquetipo);
+            descricaoHeroi.setText(ordem.historiaVeterana(nomeHeroi, nomeArquetipo)
                     + " Conquistou todas as masmorras da Academia! Use 'Trocar Classe' a esquerda para iniciar e consagrar a proxima Ordem!");
         } else if (!iniciante) {
             bannerAscensao.setText("ORDEM DESPERTADA (NIVEL " + nivel + ")  •  COMPLETE TODAS AS MASMORRAS PARA A ASCENSAO MAXIMA");
             bannerAscensao.setBackground(AVISO_FUNDO);
             bannerAscensao.setVisible(true);
             tituloEpico.setText(nomeHeroi + ", Guardiao da Ordem de " + escolhida + "  •  " + nomeArquetipo);
-            descricaoHeroi.setText(historiaIntermediaria(indiceOrdem, nomeHeroi, nomeArquetipo));
+            descricaoHeroi.setText(ordem.historiaIntermediaria(nomeHeroi, nomeArquetipo));
         } else {
             bannerAscensao.setVisible(false);
             tituloEpico.setText(nomeHeroi + "  •  " + nomeArquetipo + " (Nivel " + nivel + ")");
@@ -1364,10 +1356,11 @@ public final class JanelaJogo extends JFrame {
         if (liberado) {
             ordensDominadas.add(aparencia.getSelectedIndex());
             int qtdDominadas = ordensDominadas.size();
+            int totalOrdens = OrdemHeroi.values().length;
             botaoTrocarClasse.setEnabled(true);
-            botaoTrocarClasse.setText(qtdDominadas >= arquivos.length
+            botaoTrocarClasse.setText(qtdDominadas >= totalOrdens
                     ? "★ 6/6 Classes MAX (Trocar)"
-                    : "★ Trocar Classe (" + qtdDominadas + "/" + arquivos.length + " MAX)");
+                    : "★ Trocar Classe (" + qtdDominadas + "/" + totalOrdens + " MAX)");
             botaoTrocarClasse.setToolTipText("Ordem atual consagrada no Nivel Maximo! Clique para escolher a proxima Ordem.");
             botaoTrocarClasse.setBackground(VERDE_FUNDO);
             botaoTrocarClasse.setForeground(OURO);
@@ -1391,7 +1384,7 @@ public final class JanelaJogo extends JFrame {
         if (personagem == null || !jornadaCompleta()) {
             return false;
         }
-        if (novoIndice < 0 || novoIndice >= arquivos.length || novoIndice == aparencia.getSelectedIndex()) {
+        if (novoIndice < 0 || novoIndice >= OrdemHeroi.values().length || novoIndice == aparencia.getSelectedIndex()) {
             return false;
         }
 
@@ -1435,11 +1428,12 @@ public final class JanelaJogo extends JFrame {
         areaCartoes.revalidate();
         areaCartoes.repaint();
 
-        String escolhida = (String) aparencia.getSelectedItem();
-        String prefixo = arquivos[novoIndice];
+        OrdemHeroi novaOrdem = OrdemHeroi.porIndice(novoIndice);
+        String escolhida = novaOrdem.getNome();
+        String prefixo = novaOrdem.getArquivo();
         if (jornadaCompleta()) {
             mensagem.setText("★ Revisitando Ordem consagrada: " + escolhida + " Veterano (" + ordensDominadas.size()
-                    + "/" + arquivos.length + " Ordens no Nivel Maximo)! ★");
+                    + "/" + OrdemHeroi.values().length + " Ordens no Nivel Maximo)! ★");
             if (isShowing()) {
                 somJogo.definirTrilhaDesejada(SomJogo.TRILHA_SUPREMO);
                 somJogo.tocarVeterano(prefixo);
@@ -1469,7 +1463,8 @@ public final class JanelaJogo extends JFrame {
                 BorderFactory.createEmptyBorder(14, 18, 14, 18)));
 
         JPanel topo = painel(new GridLayout(2, 1, 0, 2));
-        JLabel titulo = rotulo("ORDENS DOMINADAS: " + ordensDominadas.size() + " / " + arquivos.length, 20);
+        OrdemHeroi[] todasOrdens = OrdemHeroi.values();
+        JLabel titulo = rotulo("ORDENS DOMINADAS: " + ordensDominadas.size() + " / " + todasOrdens.length, 20);
         titulo.setFont(new Font(Font.SERIF, Font.BOLD, 20));
         titulo.setForeground(OURO);
         titulo.setHorizontalAlignment(SwingConstants.CENTER);
@@ -1484,9 +1479,10 @@ public final class JanelaJogo extends JFrame {
 
         JPanel grade = painel(new GridLayout(2, 3, 10, 10));
         int atual = aparencia.getSelectedIndex();
-        for (int i = 0; i < arquivos.length; i++) {
+        for (int i = 0; i < todasOrdens.length; i++) {
             final int indice = i;
-            String nomeOrdem = aparencia.getItemAt(i);
+            OrdemHeroi ordemCard = todasOrdens[i];
+            String nomeOrdem = ordemCard.getNome();
             boolean ehAtual = (i == atual);
             boolean dominada = ordensDominadas.contains(i);
 
@@ -1501,8 +1497,8 @@ public final class JanelaJogo extends JFrame {
                     BorderFactory.createEmptyBorder(10, 10, 10, 10)));
 
             ImageIcon icone = dominada
-                    ? carregarImagemEmolduradaOuro(arquivos[i] + "_action.png", 68)
-                    : carregarImagem(arquivos[i] + ".png", 64);
+                    ? carregarImagemEmolduradaOuro(ordemCard.getArquivo() + "_action.png", 68)
+                    : carregarImagem(ordemCard.getArquivo() + ".png", 64);
             JLabel lblIcone = new JLabel(icone, SwingConstants.CENTER);
 
             JLabel lblNome = rotulo(nomeOrdem, 16);
@@ -1534,7 +1530,7 @@ public final class JanelaJogo extends JFrame {
         estilizarBotaoSecundario(cancelar);
         cancelar.addActionListener(event -> dialogo.dispose());
         JPanel rodape = painel(new BorderLayout(10, 0));
-        if (ordensDominadas.size() >= arquivos.length) {
+        if (ordensDominadas.size() >= todasOrdens.length) {
             JButton btnPanteao = new JButton("★ Ver Final Secreto: Panteao das 6 Ordens ★");
             estilizarBotao(btnPanteao);
             btnPanteao.setBackground(VERDE_FUNDO);
@@ -1602,7 +1598,7 @@ public final class JanelaJogo extends JFrame {
 
     void ativarPrePanteaoCincoOrdens() {
         int atual = aparencia.getSelectedIndex();
-        for (int i = 0; i < arquivos.length; i++) {
+        for (int i = 0; i < OrdemHeroi.values().length; i++) {
             if (i != atual) {
                 ordensDominadas.add(i);
             }
@@ -1635,7 +1631,7 @@ public final class JanelaJogo extends JFrame {
                 }
             }
         }
-        for (int i = 0; i < arquivos.length; i++) {
+        for (int i = 0; i < OrdemHeroi.values().length; i++) {
             ordensDominadas.add(i);
         }
         panteaoJaExibido = true;
@@ -1651,62 +1647,8 @@ public final class JanelaJogo extends JFrame {
         abrirCutscenePanteao(null);
     }
 
-    private static String descricaoInicialOrdem(int indiceOrdem) {
-        return switch (indiceOrdem) {
-            case 1 -> "Ordem dos Bardos: transforma criatividade e logica em cronicas memoraveis capazes de encantar toda a Academia.";
-            case 2 -> "Ordem dos Paladinos: defensores da disciplina e do codigo integro, erguem escudos dourados contra qualquer falha.";
-            case 3 -> "Ordem dos Guerreiros: mestres da linha de frente que superam masmorras complexas com determinacao implacavel.";
-            case 4 -> "Ordem dos Bruxos: estudiosos de grimorios profundos que dominam pactos arcanos e segredos ocultos da computacao.";
-            case 5 -> "Ordem dos Feiticeiros: canalizadores natos de tempestades arcanas, moldando arquiteturas inteiras com pura maestria.";
-            default -> "Ordem dos Aventureiros: exploradores versateis e destemidos que desbravam tanto o Backend quanto o Frontend.";
-        };
-    }
-
-    private static String tituloVeterano(int indiceOrdem) {
-        return switch (indiceOrdem) {
-            case 1 -> "Mestre Trovador das Cronicas Arcanas";
-            case 2 -> "Campeao Sagrado da Luz Dourada";
-            case 3 -> "Senhor Imortal da Lamina Runica";
-            case 4 -> "Soberano Oculto dos Pactos Abissais";
-            case 5 -> "Soberano Arcano da Tempestade";
-            default -> "Desbravador Lendario dos Reinos";
-        };
-    }
-
-    private static String historiaIntermediaria(int indiceOrdem, String nomeHeroi, String arquetipo) {
-        return switch (indiceOrdem) {
-            case 1 -> nomeHeroi + " deixou o manto de aprendiz e assumiu seu alaude encantado de Bardo! Evoluindo como "
-                    + arquetipo + ", deve derrotar os chefes restantes para alcancar o Nivel Maximo.";
-            case 2 -> nomeHeroi + " recebeu a armadura consagrada dos Paladinos! Guiado pelos estudos de "
-                    + arquetipo + ", marcha pelas masmorras restantes rumo ao Nivel Maximo.";
-            case 3 -> nomeHeroi + " empunhou o aco oficial dos Guerreiros da Academia! Fortalecido como "
-                    + arquetipo + ", avanca contra os chefes das masmorras rumo ao Nivel Maximo.";
-            case 4 -> nomeHeroi + " selou os primeiros tomos secretos dos Bruxos! Dominando a trilha de "
-                    + arquetipo + ", enfrenta as masmorras superiores rumo ao Nivel Maximo.";
-            case 5 -> nomeHeroi + " despertou as chamas azuis da Ordem dos Feiticeiros! Como "
-                    + arquetipo + ", canaliza seu poder nas masmorras finais rumo ao Nivel Maximo.";
-            default -> nomeHeroi + " provou seu valor e conquistou o traje oficial de Aventureiro! Atuando como "
-                    + arquetipo + ", segue para conquistar todas as masmorras rumo ao Nivel Maximo.";
-        };
-    }
-
-    private static String historiaVeterana(int indiceOrdem, String nomeHeroi, String arquetipo) {
-        return switch (indiceOrdem) {
-            case 1 -> "O Bardo " + nomeHeroi + " tornou-se o Mestre Trovador das Cronicas Arcanas! Consagrado como "
-                    + arquetipo + ", transforma algoritmos e interfaces em acordes lendarios que ecoam por todo o reino.";
-            case 2 -> "O Paladino " + nomeHeroi + " tornou-se o Campeao Sagrado da Luz Dourada! Revestido pela honra de "
-                    + arquetipo + ", protege sistemas inteiros com perfeicao e coragem inabalavel.";
-            case 3 -> "O Guerreiro " + nomeHeroi + " tornou-se o Senhor Imortal da Lamina Runica! Forjado nas masmorras como "
-                    + arquetipo + ", nenhum desafio de codigo resiste a forca do seu golpe.";
-            case 4 -> "O Bruxo " + nomeHeroi + " tornou-se o Soberano Oculto dos Pactos Abissais! Mestre absoluto como "
-                    + arquetipo + ", curva sombras, excecoes e estruturas complexas a sua vontade.";
-            case 5 -> "Flutuando sobre runas vivas de pura energia, o Feiticeiro " + nomeHeroi
-                    + " tornou-se o Soberano Arcano da Tempestade! Consagrado como " + arquetipo
-                    + ", comanda relampagos de logica e arquitetura suprema.";
-            default -> "De simples iniciado a lenda viva, " + nomeHeroi
-                    + " tornou-se o Desbravador Lendario dos Reinos! Com a maestria de " + arquetipo
-                    + ", dominou os segredos mais altos da Academia.";
-        };
+    private OrdemHeroi ordemAtual() {
+        return OrdemHeroi.porIndice(aparencia.getSelectedIndex());
     }
 
     private ImageIcon carregarImagemEmolduradaOuro(String arquivo, int tamanho) {
@@ -1725,130 +1667,12 @@ public final class JanelaJogo extends JFrame {
     }
 
     private ImageIcon carregarImagem(String arquivo, int tamanho) {
-        try {
-            URL recurso = getClass().getResource("/avatares/" + arquivo);
-            if (recurso == null) {
-                Path caminhoLocal = Path.of("resources", "avatares", arquivo);
-                if (Files.exists(caminhoLocal)) {
-                    recurso = caminhoLocal.toUri().toURL();
-                }
-            }
-            if (recurso == null) {
-                throw new IllegalStateException("Imagem nao encontrada: " + arquivo + ". Inclua resources no classpath.");
-            }
-            Image imagem = ImageIO.read(recurso);
-            if (imagem == null) {
-                throw new IOException("Formato de imagem invalido");
-            }
-            return new ImageIcon(imagem.getScaledInstance(tamanho, tamanho, Image.SCALE_REPLICATE));
-        } catch (IOException exception) {
-            throw new IllegalStateException("Nao foi possivel carregar " + arquivo, exception);
-        }
+        Image imagem = RecursosUi.carregarImagemObrigatoria("avatares", arquivo);
+        return new ImageIcon(imagem.getScaledInstance(tamanho, tamanho, Image.SCALE_REPLICATE));
     }
 
     private static String nomeTrilha(Trilha trilha) {
         return trilha == Trilha.BACKEND ? "Backend" : "Frontend";
-    }
-
-    // Catalogo oficial balanceado com 3 Masmorras (10 desafios = 400 XP: 200 Backend + 200 Frontend)
-    // Garante que o Nivel Maximo (Nivel 5) seja atingido SOMENTE ao concluir o 10o e ultimo desafio!
-    private static List<Masmorra> criarMasmorrasPadrao() {
-        Masmorra criptaIniciados = new Masmorra(
-                "Cripta dos Iniciados",
-                "Facil",
-                1,
-                15,
-                List.of(
-                        new Leitura(
-                                "Encapsulamento em POO",
-                                Trilha.BACKEND,
-                                50,
-                                15,
-                                "Em POO, o encapsulamento oculta os atributos internos da classe (private) e permite alteracoes somente por metodos que validam as regras de negocio, impedindo estados invalidos."),
-                        new Quiz(
-                                "Heranca em Java",
-                                Trilha.BACKEND,
-                                50,
-                                20,
-                                "Qual palavra-chave da linguagem Java indica que uma subclasse herda atributos e metodos de uma superclasse?",
-                                List.of("implements", "extends", "super", "abstract"),
-                                1),
-                        new Leitura(
-                                "Semantica no HTML5",
-                                Trilha.FRONTEND,
-                                50,
-                                15,
-                                "Tags semanticas como <header>, <nav>, <main>, <article> e <footer> comunicam o significado estrutural de cada bloco da pagina para navegadores e leitores de tela."),
-                        new Quiz(
-                                "Alinhamento Flexbox",
-                                Trilha.FRONTEND,
-                                50,
-                                20,
-                                "No CSS, qual declaracao transforma um container em um contexto flexivel para alinhar itens em linha ou coluna?",
-                                List.of("position: relative", "display: flex", "float: inline-start", "box-sizing: border-box"),
-                                1)));
-
-        Masmorra torreTrilhas = new Masmorra(
-                "Torre das Trilhas",
-                "Media",
-                3,
-                20,
-                List.of(
-                        new Quiz(
-                                "Polimorfismo e @Override",
-                                Trilha.BACKEND,
-                                35,
-                                25,
-                                "Qual anotacao em Java verifica em tempo de compilacao que um metodo esta sobrescrevendo corretamente um metodo da superclasse?",
-                                List.of("@Overload", "@Override", "@Polimorphic", "@Final"),
-                                1),
-                        new Quiz(
-                                "Especificidade no CSS",
-                                Trilha.FRONTEND,
-                                35,
-                                25,
-                                "Entre os seletores CSS abaixo, qual possui a MAIOR especificidade ao estilizar um elemento?",
-                                List.of("Seletor de tag (div)", "Seletor de classe (.cartao)", "Seletor de ID (#perfil)", "Seletor universal (*)"),
-                                2),
-                        new Leitura(
-                                "Tratamento de Excecoes",
-                                Trilha.BACKEND,
-                                30,
-                                15,
-                                "Excecoes separam o fluxo normal do tratamento de falhas (try-catch). Excecoes de dominio como EnergiaEsgotadaException tornam os erros expressivos e preservam o estado do objeto.")));
-
-        Masmorra cidadelaFullstack = new Masmorra(
-                "Cidadela Fullstack",
-                "Dificil",
-                4,
-                25,
-                List.of(
-                        new Quiz(
-                                "Eventos no JavaScript",
-                                Trilha.FRONTEND,
-                                35,
-                                25,
-                                "Qual metodo padrao do JavaScript registra uma funcao para reagir ao clique de um botao sem sobrescrever outros ouvintes?",
-                                List.of("elemento.onClickNow()", "elemento.addEventListener('click', fn)", "document.listenClick(fn)", "window.trigger('click')"),
-                                1),
-                        new Quiz(
-                                "Colecoes Imutaveis Java",
-                                Trilha.BACKEND,
-                                35,
-                                25,
-                                "Qual chamada cria uma copia imutavel de uma lista em Java moderno, lancando excecao caso alguem tente adicionar ou remover itens?",
-                                List.of("new ArrayList<>(lista)", "List.copyOf(lista)", "Arrays.sort(lista)", "lista.clone()"),
-                                1),
-                        new Quiz(
-                                "Media Queries CSS",
-                                Trilha.FRONTEND,
-                                30,
-                                20,
-                                "Qual recurso do CSS permite aplicar estilos diferentes conforme a largura da tela do dispositivo (mobile, tablet ou desktop)?",
-                                List.of("@media (max-width: 768px)", "@keyframes resize", "@import screen", "display: responsive"),
-                                0)));
-
-        return List.of(criptaIniciados, torreTrilhas, cidadelaFullstack);
     }
 
     private static JLabel rotulo(String texto, int tamanho) {

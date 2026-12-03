@@ -4,6 +4,7 @@ import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -17,13 +18,6 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
-import javax.imageio.ImageIO;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -39,13 +33,6 @@ public final class PainelCutsceneGolpeFinal extends JPanel {
     private static final Color TEXTO = new Color(246, 238, 218);
     private static final Color BOTAO_VINHO = new Color(112, 46, 44);
 
-    private static final String[] NOMES_BOSS = {
-        "Guardiao Esqueleto",
-        "Golem Arcano",
-        "Soberano Abissal"
-    };
-
-    private transient final Map<String, BufferedImage> cacheCenas = new HashMap<>();
     private final JButton botaoContinuar = new JButton("Continuar Jornada ->");
 
     private String classeArquivo = "guerreiro";
@@ -180,64 +167,16 @@ public final class PainelCutsceneGolpeFinal extends JPanel {
 
     private BufferedImage obterCenaFinalizacao() {
         String chave = classeArquivo + "_boss" + (indiceBoss + 1);
-        if (cacheCenas.containsKey(chave)) {
-            return cacheCenas.get(chave);
-        }
-        String nomeArquivo = chave + ".png";
-        try {
-            URL recurso = getClass().getResource("/finalizacoes/" + nomeArquivo);
-            if (recurso == null) {
-                Path caminhoLocal = Path.of("resources", "finalizacoes", nomeArquivo);
-                if (Files.exists(caminhoLocal)) {
-                    recurso = caminhoLocal.toUri().toURL();
-                }
-            }
-            if (recurso != null) {
-                BufferedImage img = ImageIO.read(recurso);
-                if (img != null) {
-                    cacheCenas.put(chave, img);
-                    return img;
-                }
-            }
-        } catch (IOException ignored) {
-            // Fallback para a arte _action da classe caso necessario
-        }
-        try {
-            Path fallbackLocal = Path.of("resources", "avatares", classeArquivo + "_action.png");
-            URL recursoFallback = getClass().getResource("/avatares/" + classeArquivo + "_action.png");
-            if (recursoFallback == null && Files.exists(fallbackLocal)) {
-                recursoFallback = fallbackLocal.toUri().toURL();
-            }
-            if (recursoFallback != null) {
-                BufferedImage img = ImageIO.read(recursoFallback);
-                cacheCenas.put(chave, img);
-                return img;
-            }
-        } catch (IOException ignored) {
-        }
-        return null;
+        BufferedImage img = RecursosUi.carregarImagem("finalizacoes", chave + ".png");
+        return img != null ? img : RecursosUi.carregarImagem("avatares", classeArquivo + "_action.png");
     }
 
     private Color corTemaClasse() {
-        return switch (classeArquivo) {
-            case "bardo" -> new Color(82, 228, 152);
-            case "paladino" -> new Color(255, 218, 96);
-            case "guerreiro" -> new Color(255, 108, 52);
-            case "warlock" -> new Color(192, 88, 255);
-            case "sorcerer" -> new Color(64, 222, 255);
-            default -> new Color(242, 188, 78);
-        };
+        return OrdemHeroi.porArquivo(classeArquivo).getCorTema();
     }
 
     public static String nomeGolpeClassico(String classeArquivo) {
-        return switch (classeArquivo) {
-            case "bardo" -> "SINFONIA DOURADA DA RUINA!";
-            case "paladino" -> "JULGAMENTO SAGRADO DA LUZ DOURADA!";
-            case "guerreiro" -> "FENDA IMORTAL DA LAMINA RUNICA!";
-            case "warlock" -> "PACTO ABISSAL DO CAOS ETERNO!";
-            case "sorcerer" -> "TEMPESTADE ARCANA CELESTIAL!";
-            default -> "VORTICE ESTELAR DO DESBRAVADOR!";
-        };
+        return OrdemHeroi.porArquivo(classeArquivo).getGolpeClassico();
     }
 
     @Override
@@ -262,14 +201,9 @@ public final class PainelCutsceneGolpeFinal extends JPanel {
             desenharLinhasVelocidadeAnime(g2, largura, altura, corClasse);
 
             // Calculo da moldura 16:9 centralizada com leve zoom-punch de impacto nos primeiros quadros
-            int maxImgW = Math.min(1020, largura - 84);
-            int maxImgH = altura - 185;
-            int imgW = maxImgW;
-            int imgH = (imgW * 9) / 16;
-            if (imgH > maxImgH) {
-                imgH = maxImgH;
-                imgW = (imgH * 16) / 9;
-            }
+            Dimension area = RecursosUi.calcularArea16Por9(Math.min(1020, largura - 84), altura - 185);
+            int imgW = area.width;
+            int imgH = area.height;
 
             float zoom = quadroAnimacao < 6 ? (1.045f - (quadroAnimacao / 6.0f) * 0.045f) : 1.0f;
             int drawW = Math.round(imgW * zoom);
@@ -344,7 +278,7 @@ public final class PainelCutsceneGolpeFinal extends JPanel {
         g2.setColor(OURO);
         g2.drawString(titulo, tx, ty);
 
-        String sub = nomeMasmorra.toUpperCase() + "  •  " + NOMES_BOSS[indiceBoss].toUpperCase() + " ANIQUILADO";
+        String sub = nomeMasmorra.toUpperCase() + "  •  " + RecursosUi.nomeBoss(indiceBoss).toUpperCase() + " ANIQUILADO";
         g2.setFont(new Font(Font.SERIF, Font.BOLD, 13));
         FontMetrics fmS = g2.getFontMetrics();
         int sx = (largura - fmS.stringWidth(sub)) / 2;
@@ -382,7 +316,7 @@ public final class PainelCutsceneGolpeFinal extends JPanel {
         g2.setColor(OURO);
         g2.drawString(golpe, bx + 18, by + 46);
 
-        String sub = nomeHeroi + " aplicou o golpe definitivo e derrotou " + NOMES_BOSS[indiceBoss] + "!";
+        String sub = nomeHeroi + " aplicou o golpe definitivo e derrotou " + RecursosUi.nomeBoss(indiceBoss) + "!";
         g2.setFont(new Font(Font.SERIF, Font.ITALIC, 14));
         g2.setColor(TEXTO);
         g2.drawString(sub, bx + 18, by + 65);

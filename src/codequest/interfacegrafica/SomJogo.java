@@ -42,10 +42,6 @@ public final class SomJogo {
     private Clip clipAmbiente;
     private Process processoAmbiente;
 
-    public synchronized boolean isAtivo() {
-        return ativo;
-    }
-
     public synchronized void setAtivo(boolean ativo) {
         this.ativo = ativo;
         if (!ativo) {
@@ -61,10 +57,6 @@ public final class SomJogo {
         return ativo;
     }
 
-    public void tocarNivelUp() {
-        tocar("nivel_up.wav");
-    }
-
     public void tocarErro() {
         tocar("hit_erro.wav");
     }
@@ -74,10 +66,6 @@ public final class SomJogo {
     }
 
     public void tocarAticarBrasa() {
-        tocar("aticar_brasa.wav");
-    }
-
-    public void tocarDescansar() {
         tocar("aticar_brasa.wav");
     }
 
@@ -389,6 +377,14 @@ public final class SomJogo {
         return ambienteEmExecucao();
     }
 
+    synchronized boolean isEmDestaqueVoz() {
+        return emDestaqueVoz;
+    }
+
+    synchronized void simularDestaqueVozParaTeste() {
+        this.emDestaqueVoz = true;
+    }
+
     boolean carregouPcmValido(String arquivo) {
         byte[] pcm = carregarPcmTrilha(arquivo, Path.of("resources", "sons", arquivo));
         return pcm != null && pcm.length > 44100;
@@ -440,11 +436,6 @@ public final class SomJogo {
         }
     }
 
-    public synchronized void pararAmbiente() {
-        trilhaDesejada = null;
-        pararSomenteLoopAmbiente();
-    }
-
     public synchronized void pararEfeito() {
         tokenDestaque++;
         emDestaqueVoz = false;
@@ -479,22 +470,8 @@ public final class SomJogo {
         if (!ativo || arquivo == null || arquivo.isBlank()) {
             return;
         }
-        // Mantem emDestaqueVoz = false e NAO interrompe a trilha musical de fundo!
-        if (processoAtual != null) {
-            tokenDestaque++;
-            emDestaqueVoz = false;
-            processoAtual.destroy();
-            processoAtual = null;
-        }
-        if (clipAtual != null) {
-            try {
-                clipAtual.stop();
-                clipAtual.close();
-            } catch (RuntimeException ignored) {
-            } finally {
-                clipAtual = null;
-            }
-        }
+        // Limpa efeito/locucao anterior e restaura o ganho da trilha de fundo sem interrompe-la
+        pararEfeito();
 
         Path caminhoLocal = Path.of("resources", "sons", arquivo);
         if (Files.isExecutable(PW_PLAY) && Files.exists(caminhoLocal)) {
